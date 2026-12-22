@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { ProductPicker } from "@/components/ProductPicker";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -230,20 +231,13 @@ export default function NewExitRequest() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Produto *</Label>
-                <Select value={selectedProductId} onValueChange={setSelectedProductId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o produto" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {products
-                      ?.filter((p: any) => p.classification === "estoque")
-                      .map((p: any) => (
-                        <SelectItem key={p.id} value={p.id.toString()}>
-                          {p.description} (Estoque: {p.currentQuantity})
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                <ProductPicker
+                  products={(products || []).filter((p: any) => p.classification === "estoque")}
+                  value={selectedProductId}
+                  onChange={setSelectedProductId}
+                  placeholder="Selecione o produto"
+                  showStock
+                />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Quantidade *</Label>
