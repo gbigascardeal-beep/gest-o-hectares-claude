@@ -2448,3 +2448,39 @@ export async function deleteUserById(id: number) {
   if (!db) throw new Error("Database not available");
   await db.delete(users).where(eq(users.id, id));
 }
+
+
+/**
+ * Passa todos os registros de um usuário (pedidos, movimentações, históricos...) para outro
+ * e exclui o primeiro. Tudo numa transação: ou faz tudo, ou nada muda.
+ */
+export async function transferUserActivityAndDelete(fromId: number, toId: number): Promise<{ moved: number }> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const { getTableConfig, MySqlTable } = await import("drizzle-orm/mysql-core");
+  const schema = await import("../drizzle/schema");
+  let moved = 0;
+  await db.transaction(async (tx: any) => {
+    for (const value of Object.values(schema)) {
+      if (!(value instanceof MySqlTable)) continue;
+      const cfg = getTableConfig(value);
+      if (cfg.name === "users") continue;
+      const cols = cfg.columns.map((c) => c.name).filter((n) => USER_REF_COLUMN.test(n));
+      for (const col of cols) {
+        try {
+          const res: any = await tx.execute(
+            sql`UPDATE ${sql.identifier(cfg.name)} SET ${sql.identifier(col)} = ${toId} WHERE ${sql.identifier(col)} = ${fromId}`
+          );
+          const header = Array.isArray(res) ? res[0] : res;
+          moved += Number(header?.affectedRows ?? 0);
+        } catch (error: any) {
+          const code = error?.code ?? error?.cause?.code;
+          if (code === "ER_NO_SUCH_TABLE" || code === "ER_BAD_FIELD_ERROR") continue; // tabela/coluna ainda não criada
+          throw error;
+        }
+      }
+    }
+    await tx.delete(users).where(eq(users.id, fromId));
+  });
+  return { moved };
+}
