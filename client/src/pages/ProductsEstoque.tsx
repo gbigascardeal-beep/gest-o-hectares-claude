@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { can } from "@shared/roles";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -37,7 +39,10 @@ export default function ProductsEstoque() {
   const [isOpen, setIsOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const { user } = useAuth();
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
+  const [initialStock, setInitialStock] = useState({ quantity: "", price: "", lote: "" });
+  const canGiveEntry = can(user?.role, "handleStock");
   const [formData, setFormData] = useState({
     description: "",
     localAlocacao: "",
@@ -72,6 +77,7 @@ export default function ProductsEstoque() {
         minStockUsoEspecifico: "",
         costCenterId: "",
       });
+      setInitialStock({ quantity: "", price: "", lote: "" });
       setIsOpen(false);
       refetch();
     },
@@ -136,6 +142,9 @@ export default function ProductsEstoque() {
       minStockUsoEspecifico: formData.minStockUsoEspecifico ? parseInt(formData.minStockUsoEspecifico) : undefined,
       costCenterId: parseInt(formData.costCenterId),
       localAlocacao: formData.localAlocacao || undefined,
+      initialQuantity: canGiveEntry && initialStock.quantity ? parseInt(initialStock.quantity) : undefined,
+      initialPricePerUnit: canGiveEntry && initialStock.price ? parseFloat(initialStock.price) : undefined,
+      initialLote: canGiveEntry && initialStock.lote ? initialStock.lote : undefined,
     });
   };
 
@@ -304,6 +313,52 @@ export default function ProductsEstoque() {
                   />
                 </div>
               </div>
+
+              {canGiveEntry && (
+                <div className="rounded-md border bg-muted/30 p-3 space-y-3">
+                  <div>
+                    <Label htmlFor="initialQuantity">Quantidade inicial (entrada)</Label>
+                    <Input
+                      id="initialQuantity"
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="0"
+                      value={initialStock.quantity}
+                      onChange={(e) => setInitialStock({ ...initialStock, quantity: e.target.value })}
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Se informar uma quantidade, ela será adicionada ao estoque e lançada automaticamente como entrada nas
+                      movimentações.
+                    </p>
+                  </div>
+                  {Number(initialStock.quantity) > 0 && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label htmlFor="initialPrice">Preço unitário (R$)</Label>
+                        <Input
+                          id="initialPrice"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0,00"
+                          value={initialStock.price}
+                          onChange={(e) => setInitialStock({ ...initialStock, price: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="initialLote">Lote</Label>
+                        <Input
+                          id="initialLote"
+                          placeholder="Opcional"
+                          value={initialStock.lote}
+                          onChange={(e) => setInitialStock({ ...initialStock, lote: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <Button
                 type="submit"
