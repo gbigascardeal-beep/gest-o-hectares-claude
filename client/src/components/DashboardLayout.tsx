@@ -31,7 +31,7 @@ interface MenuItem {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   path?: string;
-  requiredRole?: "admin" | "supervisor" | "user";
+  requiredRole?: "admin" | "manager" | "supervisor" | "user";
   submenu?: MenuItem[];
 }
 
@@ -67,13 +67,16 @@ const menuItems: MenuItem[] = [
     ],
   },
   { icon: Users, label: "Usuários", path: "/users", requiredRole: "admin" },
-  { icon: Settings, label: "Configurações", path: "/settings", requiredRole: "admin" },
+  { icon: Settings, label: "Configurações", path: "/settings", requiredRole: "manager" },
   { icon: KeyRound, label: "Minha conta", path: "/minha-conta" },
 ];
 
-// "admin" vê tudo; os demais perfis veem tudo, menos as telas exclusivas do administrador
-const hasRole = (userRole: string | undefined, required?: MenuItem["requiredRole"]) =>
-  !required || required === "user" ? !!userRole : userRole === "admin";
+// "admin" vê tudo; "gerente" vê tudo menos Usuários; os demais veem tudo, menos as telas de administração
+const hasRole = (userRole: string | undefined, required?: MenuItem["requiredRole"]) => {
+  if (!required || required === "user") return !!userRole;
+  if (required === "manager") return userRole === "admin" || userRole === "gerente";
+  return userRole === "admin";
+};
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
 const DEFAULT_WIDTH = 280;

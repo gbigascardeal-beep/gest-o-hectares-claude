@@ -101,7 +101,7 @@ export default function Users() {
         <CardHeader>
           <CardTitle>Acessos</CardTitle>
           <CardDescription>
-            Administrador: tudo. Comprador: solicitações, ordens de compra e fornecedores. Supervisor: abre solicitações de compra e requisições de saída. Supervisor de almoxarifado: entrega requisições e controla o estoque. Usuário: somente consulta.
+            Administrador: tudo. Gerente: tudo, menos a tela de Usuários. Comprador: solicitações, ordens de compra e fornecedores. Supervisor: abre solicitações de compra e requisições de saída. Supervisor de almoxarifado: entrega requisições e controla o estoque. Usuário: somente consulta.
           </CardDescription>
         </CardHeader>
         <CardContent>
