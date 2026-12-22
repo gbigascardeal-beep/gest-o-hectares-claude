@@ -11,7 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { KeyRound, Plus } from "lucide-react";
+import { FileUp, KeyRound, Plus } from "lucide-react";
+import { ImportUsersDialog } from "@/components/ImportUsersDialog";
 import { toast } from "sonner";
 
 
@@ -21,6 +22,7 @@ export default function Users() {
   const { data: users = [], isLoading } = trpc.users.list.useQuery(undefined, { enabled: me?.role === "admin" });
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "user" as Role });
   const [resetTarget, setResetTarget] = useState<{ id: number; name: string } | null>(null);
   const [newPassword, setNewPassword] = useState("");
@@ -58,10 +60,20 @@ export default function Users() {
           <h1 className="text-2xl font-bold">Usuários</h1>
           <p className="text-sm text-muted-foreground">Só entra no sistema quem for cadastrado aqui.</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="w-4 h-4 mr-2" /> Novo usuário
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <FileUp className="w-4 h-4 mr-2" /> Importar usuários (CSV)
+          </Button>
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="w-4 h-4 mr-2" /> Novo usuário
+          </Button>
+        </div>
       </div>
+      <ImportUsersDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        existingEmails={(users as any[]).map((u) => u.email ?? "").filter(Boolean)}
+      />
 
       <Card>
         <CardHeader>

@@ -2321,3 +2321,77 @@ export async function getStockMovementsWithProducts(filters?: {
     return [];
   }
 }
+
+// ============ IMPORTAÇÃO DE USUÁRIOS (CSV) ============
+export type ImportUserRow = {
+  id?: number;
+  openId?: string;
+  name: string;
+  email: string;
+  role: "user" | "supervisor" | "comprador" | "almoxarifado" | "admin";
+  createdAt?: Date;
+};
+
+export type ImportUserResult = {
+  name: string;
+  email: string;
+  role: string;
+  status: "criado" | "ignorado";
+  reason?: string;
+  tempPassword?: string;
+};
+
+/** Cadastra usuários vindos de um CSV. Quem já existe (mesmo e-mail) é ignorado; senhas nunca são sobrescritas. */
+export async function importUsers(
+  rows: ImportUserRow[],
+  makePassword: () => { plain: string; hash: Promise<string> }
+): Promise<ImportUserResult[]> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const results: ImportUserResult[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const email = row.email.trim().toLowerCase();
+    const name = row.name.trim() || email;
+    const base = { name, email, role: row.role };
+    if (!email) {
+      results.push({ ...base, status: "ignorado", reason: "Sem e-mail" });
+      continue;
+    }
+    if (seen.has(email)) {
+      results.push({ ...base, status: "ignorado", reason: "E-mail repetido no arquivo" });
+      continue;
+    }
+    seen.add(email);
+    if (await getUserByEmail(email)) {
+      results.push({ ...base, status: "ignorado", reason: "Já cadastrado no sistema" });
+      continue;
+    }
+    // Mantém o número (id) e o identificador originais quando estiverem livres,
+    // para que futuras importações (pedidos, requisições...) continuem ligadas à pessoa certa.
+    let id: number | undefined;
+    if (row.id && Number.isSafeInteger(row.id) && row.id > 0 && row.id < 2_147_483_647) {
+      const taken = await db.select({ id: users.id }).from(users).where(eq(users.id, row.id)).limit(1);
+      if (!taken[0]) id = row.id;
+    }
+    let openId = `local:${randomUUID()}`;
+    if (row.openId && row.openId.length <= 64) {
+      const taken = await db.select({ id: users.id }).from(users).where(eq(users.openId, row.openId)).limit(1);
+      if (!taken[0]) openId = row.openId;
+    }
+    const pwd = makePassword();
+    await db.insert(users).values({
+      ...(id ? { id } : {}),
+      openId,
+      name,
+      email,
+      loginMethod: "senha",
+      passwordHash: await pwd.hash,
+      role: row.role,
+      isActive: true,
+      ...(row.createdAt && !Number.isNaN(row.createdAt.getTime()) ? { createdAt: row.createdAt } : {}),
+    });
+    results.push({ ...base, status: "criado", tempPassword: pwd.plain });
+  }
+  return results;
+}
