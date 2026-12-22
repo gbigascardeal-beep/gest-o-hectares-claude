@@ -327,6 +327,33 @@ export const appRouter = router({
         await db.deleteUserById(input.id);
         return { success: true } as const;
       }),
+
+    activity: adminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .query(async ({ input }) => db.countUserActivity(input.id)),
+
+    transferAndDelete: adminProcedure
+      .input(z.object({ id: z.number().int().positive(), targetId: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        if (input.id === ctx.user.id) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Você não pode excluir o seu próprio usuário." });
+        }
+        if (input.id === input.targetId) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Escolha outro usuário para receber os registros." });
+        }
+        const source = await db.getUserById(input.id);
+        if (!source) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado." });
+        const target = await db.getUserById(input.targetId);
+        if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "O usuário que vai receber os registros não foi encontrado." });
+        if (source.role === "admin") {
+          const admins = (await db.listUsers()).filter((u: any) => u.role === "admin" && u.isActive);
+          if (admins.length <= 1) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Não é possível excluir o único administrador." });
+          }
+        }
+        const result = await db.transferUserActivityAndDelete(input.id, input.targetId);
+        return { success: true, moved: result.moved } as const;
+      }),
   }),
 
   // ============ COST CENTERS ============
