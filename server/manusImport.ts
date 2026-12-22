@@ -188,7 +188,7 @@ export async function importManusBackup(raw: string, importedBy: number, dbOverr
   /** próximo id livre por tabela (usado também para ajustar o AUTO_INCREMENT no fim) */
   const nextId = new Map<string, number>();
 
-  await db.transaction(async (tx) => {
+  await db.transaction(async (tx: any) => {
     const q = async (query: SQL): Promise<Row[]> => {
       const res: any = await tx.execute(query);
       return (Array.isArray(res) ? res[0] : res) as Row[];
