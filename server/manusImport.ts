@@ -134,7 +134,7 @@ const norm = (v: unknown) =>
     .toLowerCase();
 const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 
-type ColInfo = { name: string; isTimestamp: boolean; isJson: boolean };
+type ColInfo = { name: string; isTimestamp: boolean; isJson: boolean; notNull: boolean; hasDefault: boolean };
 
 function schemaTables(): Map<string, ColInfo[]> {
   const map = new Map<string, ColInfo[]>();
@@ -147,6 +147,8 @@ function schemaTables(): Map<string, ColInfo[]> {
           name: c.name,
           isTimestamp: c.columnType === "MySqlTimestamp" || c.columnType === "MySqlDateTime",
           isJson: c.columnType === "MySqlJson",
+          notNull: Boolean(c.notNull),
+          hasDefault: Boolean(c.hasDefault) || Boolean(c.autoIncrement),
         }))
       );
     }
@@ -250,9 +252,13 @@ export async function importManusBackup(raw: string, importedBy: number, dbOverr
         const chunk = rows.slice(i, i + 200);
         const names = info.filter((c) => chunk.some((r) => c.name in r));
         if (!names.length) continue;
-        const values = chunk.map(
-          (r) => sql`(${sql.join(names.map((c) => sql`${toDbValue(c, r[c.name])}`), sql`, `)})`
-        );
+        // Campo ausente (ou vazio num campo obrigatório que tem valor padrão) usa o padrão do banco.
+        const cell = (c: ColInfo, r: Row) => {
+          const missing = !(c.name in r) || r[c.name] === undefined;
+          if (missing || (r[c.name] === null && c.notNull && c.hasDefault)) return sql`DEFAULT`;
+          return sql`${toDbValue(c, r[c.name])}`;
+        };
+        const values = chunk.map((r) => sql`(${sql.join(names.map((c) => cell(c, r)), sql`, `)})`);
         await tx.execute(
           sql`INSERT INTO ${sql.identifier(table)} (${sql.join(
             names.map((c) => sql.identifier(c.name)),
