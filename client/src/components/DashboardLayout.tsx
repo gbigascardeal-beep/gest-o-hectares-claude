@@ -47,7 +47,7 @@ const menuItems: MenuItem[] = [
       { icon: Package, label: "Produtos Específicos", path: "/products/especificos" },
     ],
   },
-  { icon: Layers, label: "Estoque", path: "/stock", requiredRole: "user" },
+  { icon: Layers, label: "Movimentações", path: "/stock", requiredRole: "user" },
   { icon: ShoppingCart, label: "Ordens de Compra", path: "/purchase-orders", requiredRole: "user" },
   { icon: Clipboard, label: "Solicitações de Compra", path: "/purchase-requests", requiredRole: "user" },
   { icon: ArrowUpFromLine, label: "Requisições de Saída", path: "/exit-requests", requiredRole: "user" },
