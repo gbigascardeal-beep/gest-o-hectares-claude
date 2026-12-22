@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SearchPicker, supplierOptions, costCenterOptions } from "@/components/SearchPicker";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Plus, Trash2, FileText, Package, Truck, Percent, CreditCard, ChevronRight, Check, ChevronsUpDown, ArrowLeft, Search, Loader2 } from "lucide-react";
@@ -448,49 +449,17 @@ export default function NewPurchaseOrder() {
                 <div className="space-y-2">
                   <Label className="text-sm font-semibold text-gray-700">Fornecedor *</Label>
                   <div className="flex gap-2">
-                    <Popover open={supplierOpen} onOpenChange={setSupplierOpen}>
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant="outline"
-                          role="combobox"
-                          aria-expanded={supplierOpen}
-                          className="flex-1 justify-between h-11 text-base"
-                        >
-                          {formData.supplierId
-                            ? suppliers?.find((s: any) => s.id.toString() === formData.supplierId)?.companyName
-                            : "Selecione um fornecedor"}
-                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-full p-0">
-                        <Command>
-                          <CommandInput placeholder="Buscar fornecedor..." />
-                          <CommandEmpty>Nenhum fornecedor encontrado.</CommandEmpty>
-                          <CommandGroup>
-                            {(suppliers || []).map((supplier: any) => (
-                              <CommandItem
-                                key={supplier.id}
-                                value={supplier.id.toString()}
-                                onSelect={(currentValue) => {
-                                  setFormData({
-                                    ...formData,
-                                    supplierId: currentValue === formData.supplierId ? "" : currentValue,
-                                  });
-                                  setSupplierOpen(false);
-                                }}
-                              >
-                                <Check
-                                  className={`mr-2 h-4 w-4 ${
-                                    formData.supplierId === supplier.id.toString() ? "opacity-100" : "opacity-0"
-                                  }`}
-                                />
-                                {supplier.companyName}
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </Command>
-                      </PopoverContent>
-                    </Popover>
+                    <div className="flex-1">
+                      <SearchPicker
+                        options={supplierOptions(suppliers)}
+                        value={formData.supplierId}
+                        onChange={(value) => setFormData((prev) => ({ ...prev, supplierId: value }))}
+                        placeholder="Selecione um fornecedor"
+                        searchPlaceholder="Pesquisar por nome, nome fantasia, CNPJ ou cidade"
+                        emptyText="Nenhum fornecedor encontrado. Use o botão + para cadastrar."
+                        className="h-11 text-base"
+                      />
+                    </div>
                     <Button
                       variant="outline"
                       size="sm"
@@ -505,49 +474,15 @@ export default function NewPurchaseOrder() {
 
                 <div className="space-y-2">
                   <Label className="text-sm font-semibold text-gray-700">Centro de Custo *</Label>
-                  <Popover open={costCenterOpen} onOpenChange={setCostCenterOpen}>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        role="combobox"
-                        aria-expanded={costCenterOpen}
-                        className="w-full justify-between h-11 text-base"
-                      >
-                        {formData.costCenterId
-                          ? costCenters?.find((c: any) => c.id.toString() === formData.costCenterId)?.name
-                          : "Selecione um centro"}
-                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-full p-0">
-                      <Command>
-                        <CommandInput placeholder="Buscar centro..." />
-                        <CommandEmpty>Nenhum centro encontrado.</CommandEmpty>
-                        <CommandGroup>
-                          {(costCenters || []).map((center: any) => (
-                            <CommandItem
-                              key={center.id}
-                              value={center.id.toString()}
-                              onSelect={(currentValue) => {
-                                setFormData({
-                                  ...formData,
-                                  costCenterId: currentValue === formData.costCenterId ? "" : currentValue,
-                                });
-                                setCostCenterOpen(false);
-                              }}
-                            >
-                              <Check
-                                className={`mr-2 h-4 w-4 ${
-                                  formData.costCenterId === center.id.toString() ? "opacity-100" : "opacity-0"
-                                }`}
-                              />
-                              {center.name}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>
+                  <SearchPicker
+                    options={costCenterOptions(costCenters)}
+                    value={formData.costCenterId}
+                    onChange={(value) => setFormData((prev) => ({ ...prev, costCenterId: value }))}
+                    placeholder="Selecione um centro"
+                    searchPlaceholder="Pesquisar centro de custo"
+                    emptyText="Nenhum centro de custo encontrado."
+                    className="h-11 text-base"
+                  />
                 </div>
               </div>
 
