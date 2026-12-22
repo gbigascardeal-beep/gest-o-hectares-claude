@@ -3,6 +3,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
+import { randomBytes } from "node:crypto";
 import * as db from "./db";
 import * as assetDb from "./assetDb";
 import * as toolLoansDb from "./toolLoansDb";
@@ -184,6 +185,44 @@ export const appRouter = router({
           role: input.role,
         });
         return { success: true } as const;
+      }),
+
+    importCsv: adminProcedure
+      .input(
+        z.object({
+          rows: z
+            .array(
+              z.object({
+                id: z.number().int().positive().optional(),
+                openId: z.string().max(64).optional(),
+                name: z.string().max(200),
+                email: z.string().max(320),
+                role: z.enum(ROLES),
+                createdAt: z.string().max(40).optional(),
+              })
+            )
+            .min(1)
+            .max(500),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+        const makePassword = () => {
+          const bytes = randomBytes(8);
+          let plain = "Hect-";
+          for (const b of Array.from(bytes)) plain += alphabet[b % alphabet.length];
+          return { plain, hash: hashPassword(plain) };
+        };
+        const rows = input.rows.map((r) => ({
+          ...r,
+          createdAt: r.createdAt ? new Date(r.createdAt.replace(" ", "T") + (r.createdAt.includes("Z") ? "" : "Z")) : undefined,
+        }));
+        const results = await db.importUsers(rows, makePassword);
+        return {
+          created: results.filter((r) => r.status === "criado").length,
+          skipped: results.filter((r) => r.status === "ignorado").length,
+          results,
+        };
       }),
 
     update: adminProcedure
