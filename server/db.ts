@@ -212,6 +212,42 @@ export async function createProduct(data: {
   });
 }
 
+/** Cadastra o produto e já lança a entrada inicial nas movimentações (numa transação só). */
+export async function createProductWithInitialStock(
+  data: Parameters<typeof createProduct>[0],
+  initial: { quantity: number; pricePerUnit?: number; lote?: string; userId: number }
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return await db.transaction(async (tx) => {
+    const res: any = await tx.insert(products).values({
+      description: data.description,
+      localAlocacao: data.localAlocacao || null,
+      classification: data.classification || "estoque",
+      minStock: data.minStock,
+      maxStock: data.maxStock,
+      minStockEstoque: data.minStockEstoque || 5,
+      minStockUsoEspecifico: data.minStockUsoEspecifico || 2,
+      costCenterId: data.costCenterId,
+      currentQuantity: initial.quantity,
+    });
+    const header = Array.isArray(res) ? res[0] : res;
+    const productId = Number(header?.insertId);
+    if (!productId) throw new Error("Não foi possível cadastrar o produto");
+    await tx.insert(stockMovements).values({
+      productId,
+      type: "entrada",
+      quantity: initial.quantity,
+      costCenterId: data.costCenterId,
+      userId: initial.userId,
+      lote: initial.lote || null,
+      pricePerUnit: initial.pricePerUnit === undefined ? undefined : String(initial.pricePerUnit),
+      notes: "Entrada inicial no cadastro do produto",
+    });
+    return { productId };
+  });
+}
+
 export async function getProducts(filters?: {
   costCenterId?: number;
   search?: string;

@@ -416,10 +416,28 @@ export const appRouter = router({
           minStockEstoque: z.number().min(0).optional(),
           minStockUsoEspecifico: z.number().min(0).optional(),
           costCenterId: z.number(),
+          initialQuantity: z.number().int().min(0).max(10_000_000).optional(),
+          initialPricePerUnit: z.number().min(0).optional(),
+          initialLote: z.string().max(100).optional(),
         })
       )
-      .mutation(async ({ input }) => {
-        return await db.createProduct(input);
+      .mutation(async ({ input, ctx }) => {
+        const { initialQuantity, initialPricePerUnit, initialLote, ...product } = input;
+        if (initialQuantity && initialQuantity > 0) {
+          if (!can(ctx.user.role, "handleStock")) {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "Seu perfil pode cadastrar o produto, mas não dar entrada no estoque. Deixe a quantidade inicial em 0.",
+            });
+          }
+          return await db.createProductWithInitialStock(product, {
+            quantity: initialQuantity,
+            pricePerUnit: initialPricePerUnit,
+            lote: initialLote,
+            userId: ctx.user.id,
+          });
+        }
+        return await db.createProduct(product);
       }),
 
     getById: protectedProcedure.input(z.number()).query(async ({ input }) => {
