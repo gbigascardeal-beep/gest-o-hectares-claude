@@ -4,6 +4,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
+import { backupHash, importManusBackup, summarizeBackup } from "./manusImport";
 import * as db from "./db";
 import * as assetDb from "./assetDb";
 import * as toolLoansDb from "./toolLoansDb";
@@ -161,6 +162,38 @@ export const appRouter = router({
         if (!ok) throw new TRPCError({ code: "BAD_REQUEST", message: "Senha atual incorreta" });
         await db.updateUserById(ctx.user.id, { passwordHash: await hashPassword(input.newPassword) });
         return { success: true } as const;
+      }),
+  }),
+
+  // ============ IMPORTAÇÃO DO BACKUP DO SISTEMA ANTIGO (somente administrador) ============
+  dataImport: router({
+    previewManus: adminProcedure
+      .input(z.object({ content: z.string().min(2).max(40_000_000) }))
+      .mutation(async ({ input }) => {
+        let parsed: any;
+        try {
+          parsed = JSON.parse(input.content);
+        } catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "O arquivo não é um JSON válido." });
+        }
+        if (!parsed?.tables || typeof parsed.tables !== "object") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "O arquivo não parece um backup do Gestão Hectares." });
+        }
+        const already = await db.wasBackupImported(backupHash(input.content));
+        return { generatedAt: parsed.generatedAt ?? null, counts: summarizeBackup(parsed), alreadyImported: already };
+      }),
+    importManus: adminProcedure
+      .input(z.object({ content: z.string().min(2).max(40_000_000) }))
+      .mutation(async ({ input, ctx }) => {
+        try {
+          return await importManusBackup(input.content, ctx.user.id);
+        } catch (error: any) {
+          console.error("[Importação] Falhou:", error);
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `A importação foi cancelada e nada foi alterado. Motivo: ${error?.message ?? error}`,
+          });
+        }
       }),
   }),
 

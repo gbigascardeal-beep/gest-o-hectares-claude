@@ -2395,3 +2395,16 @@ export async function importUsers(
   }
   return results;
 }
+
+
+export async function wasBackupImported(hash: string): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  try {
+    const res: any = await db.execute(sql`SELECT id FROM data_imports WHERE source_hash = ${hash} LIMIT 1`);
+    const rows = Array.isArray(res) ? res[0] : res;
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    return false;
+  }
+}
