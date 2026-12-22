@@ -294,6 +294,31 @@ export const appRouter = router({
         await db.updateUserById(input.id, { passwordHash: await hashPassword(input.newPassword) });
         return { success: true } as const;
       }),
+
+    delete: adminProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ input, ctx }) => {
+        if (input.id === ctx.user.id) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Você não pode excluir o seu próprio usuário." });
+        }
+        const target = await db.getUserById(input.id);
+        if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Usuário não encontrado." });
+        if (target.role === "admin") {
+          const admins = (await db.listUsers()).filter((u: any) => u.role === "admin" && u.isActive);
+          if (admins.length <= 1) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Não é possível excluir o único administrador." });
+          }
+        }
+        const activity = await db.countUserActivity(input.id);
+        if (activity.total > 0) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `${target.name ?? "Este usuário"} já tem ${activity.total} registro(s) no sistema (pedidos, movimentações ou históricos). Para não perder esse histórico, ele não pode ser excluído: desligue a chave "Ativo" para bloquear o acesso.`,
+          });
+        }
+        await db.deleteUserById(input.id);
+        return { success: true } as const;
+      }),
   }),
 
   // ============ COST CENTERS ============
