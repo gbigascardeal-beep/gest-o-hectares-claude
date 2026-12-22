@@ -133,6 +133,14 @@ export const purchaseOrders = mysqlTable("purchase_orders", {
   approvedBy: int("approved_by"),
   approvedAt: timestamp("approved_at"),
   stockAppliedAt: timestamp("stock_applied_at"),
+  // Campos vindos do sistema antigo (Manus), preservados na importação do backup
+  emissionDate: varchar("emission_date", { length: 10 }),
+  paymentMethodDetail: varchar("payment_method_detail", { length: 255 }),
+  paymentDueDate: varchar("payment_due_date", { length: 10 }),
+  installmentInterval: int("installment_interval"),
+  firstInstallmentDate: varchar("first_installment_date", { length: 10 }),
+  firstInstallmentTerm: int("first_installment_term"),
+  internalObservations: longtext("internal_observations"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -647,3 +655,29 @@ export const assetDisposals = mysqlTable("asset_disposals", {
 
 export type AssetDisposal = typeof assetDisposals.$inferSelect;
 export type InsertAssetDisposal = typeof assetDisposals.$inferInsert;
+
+/**
+ * Registro de ações (vindo do sistema antigo) — preservado na importação do backup.
+ */
+export const auditLogs = mysqlTable("audit_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id"),
+  action: varchar("action", { length: 255 }).notNull(),
+  success: boolean("success").default(true).notNull(),
+  inputKeys: text("input_keys"),
+  errorCode: varchar("error_code", { length: 100 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+/**
+ * Importações de backup já feitas (impede importar o mesmo arquivo duas vezes).
+ */
+export const dataImports = mysqlTable("data_imports", {
+  id: int("id").autoincrement().primaryKey(),
+  sourceHash: varchar("source_hash", { length: 64 }).notNull().unique(),
+  source: varchar("source", { length: 50 }).notNull(),
+  generatedAt: varchar("generated_at", { length: 40 }),
+  importedBy: int("imported_by"),
+  summary: longtext("summary"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});

@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Plus, Edit2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ImportBackupCard } from "@/components/ImportBackupCard";
 
 export default function Settings() {
   const { user } = useAuth();
@@ -196,6 +197,8 @@ export default function Settings() {
           )}
         </CardContent>
       </Card>
+
+      <ImportBackupCard />
 
       {/* Informações do Sistema */}
       <Card>
