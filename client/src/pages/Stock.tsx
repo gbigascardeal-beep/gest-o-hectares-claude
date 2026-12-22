@@ -2,6 +2,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { can } from "@shared/roles";
 import { useMemo, useState, type FormEvent } from "react";
 import { trpc } from "@/lib/trpc";
+import { ProductPicker } from "@/components/ProductPicker";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -381,18 +382,13 @@ export default function Stock() {
 
               <div>
                 <Label htmlFor="product">Produto *</Label>
-                <Select value={formData.productId} onValueChange={(value) => setFormData({ ...formData, productId: value })}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione um produto" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {products.map((p) => (
-                      <SelectItem key={p.id} value={p.id.toString()}>
-                        {p.description}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <ProductPicker
+                  products={products}
+                  value={formData.productId}
+                  onChange={(value) => setFormData({ ...formData, productId: value })}
+                  placeholder="Selecione um produto"
+                  showStock
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
