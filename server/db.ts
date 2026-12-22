@@ -2408,3 +2408,43 @@ export async function wasBackupImported(hash: string): Promise<boolean> {
     return false;
   }
 }
+
+
+// ============ EXCLUSÃO DE USUÁRIO ============
+const USER_REF_COLUMN = /(^user_id$|_by$|^requester_id$|^supervisor_id$|responsible_id$)/;
+
+/** Conta em quantos registros do sistema o usuário aparece (pedidos, movimentações, históricos...). */
+export async function countUserActivity(userId: number): Promise<{ total: number; tables: string[] }> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const { getTableConfig, MySqlTable } = await import("drizzle-orm/mysql-core");
+  const schema = await import("../drizzle/schema");
+  let total = 0;
+  const tables: string[] = [];
+  for (const value of Object.values(schema)) {
+    if (!(value instanceof MySqlTable)) continue;
+    const cfg = getTableConfig(value);
+    if (cfg.name === "users") continue;
+    const cols = cfg.columns.map((c) => c.name).filter((n) => USER_REF_COLUMN.test(n));
+    if (!cols.length) continue;
+    const where = sql.join(cols.map((c) => sql`${sql.identifier(c)} = ${userId}`), sql` OR `);
+    try {
+      const res: any = await db.execute(sql`SELECT COUNT(*) AS n FROM ${sql.identifier(cfg.name)} WHERE ${where}`);
+      const rows = Array.isArray(res) ? res[0] : res;
+      const n = Number(rows?.[0]?.n ?? 0);
+      if (n > 0) {
+        total += n;
+        tables.push(cfg.name);
+      }
+    } catch (error) {
+      // tabela ainda não criada: não conta
+    }
+  }
+  return { total, tables };
+}
+
+export async function deleteUserById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(users).where(eq(users.id, id));
+}

@@ -11,7 +11,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FileUp, KeyRound, Plus } from "lucide-react";
+import { FileUp, KeyRound, Plus, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ImportUsersDialog } from "@/components/ImportUsersDialog";
 import { toast } from "sonner";
 
@@ -23,6 +33,18 @@ export default function Users() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string; email: string } | null>(null);
+  const deleteUser = trpc.users.delete.useMutation({
+    onSuccess: () => {
+      toast.success("Usuário excluído.");
+      setDeleteTarget(null);
+      utils.users.list.invalidate();
+    },
+    onError: (error) => {
+      toast.error(error.message, { duration: 12000 });
+      setDeleteTarget(null);
+    },
+  });
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "user" as Role });
   const [resetTarget, setResetTarget] = useState<{ id: number; name: string } | null>(null);
   const [newPassword, setNewPassword] = useState("");
@@ -91,12 +113,13 @@ export default function Users() {
                 <TableHead>Perfil</TableHead>
                 <TableHead>Ativo</TableHead>
                 <TableHead className="text-right">Senha</TableHead>
+                <TableHead className="text-right">Excluir</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading && (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground">Carregando...</TableCell>
+                  <TableCell colSpan={6} className="text-center text-muted-foreground">Carregando...</TableCell>
                 </TableRow>
               )}
               {users.map((u) => {
@@ -131,6 +154,18 @@ export default function Users() {
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => setResetTarget({ id: u.id, name: u.name ?? u.email ?? "" })}>
                         <KeyRound className="w-4 h-4 mr-2" /> Redefinir
+                      </Button>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isMe}
+                        title={isMe ? "Você não pode excluir o seu próprio usuário" : "Excluir usuário"}
+                        className="text-red-700 border-red-200 hover:bg-red-50 hover:text-red-800"
+                        onClick={() => setDeleteTarget({ id: u.id, name: u.name ?? "", email: u.email ?? "" })}
+                      >
+                        <Trash2 className="w-4 h-4 mr-2" /> Excluir
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -200,6 +235,31 @@ export default function Users() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir usuário?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Vai excluir <strong>{deleteTarget?.name}</strong> ({deleteTarget?.email}) de vez. Isso não pode ser desfeito.
+              Se a pessoa já tiver feito alguma coisa no sistema, a exclusão é bloqueada para não perder o histórico — nesse
+              caso, desligue a chave "Ativo".
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteUser.isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleteUser.isPending}
+              className="bg-red-600 text-white hover:bg-red-700"
+              onClick={(e) => {
+                e.preventDefault();
+                if (deleteTarget) deleteUser.mutate({ id: deleteTarget.id });
+              }}
+            >
+              {deleteUser.isPending ? "Excluindo..." : "Sim, excluir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
