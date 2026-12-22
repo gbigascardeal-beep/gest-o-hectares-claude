@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { SearchPicker, supplierOptions, costCenterOptions } from "@/components/SearchPicker";
 import { can } from "@shared/roles";
 'use client';
 
@@ -356,42 +357,32 @@ export default function EditPurchaseOrder() {
                   </div>
                   <div>
                     <Label htmlFor="supplier">Fornecedor *</Label>
-                    <Select
-                      value={formData.supplierId}
-                      onValueChange={(value) => handleInputChange('supplierId', value)}
-                    >
-                      <SelectTrigger id="supplier" className="mt-1">
-                        <SelectValue placeholder="Selecione um fornecedor" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {suppliers.map((supplier: any) => (
-                          <SelectItem key={supplier.id} value={supplier.id.toString()}>
-                            {supplier.companyName}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="mt-1">
+                      <SearchPicker
+                        options={supplierOptions(suppliers)}
+                        value={formData.supplierId}
+                        onChange={(value) => handleInputChange('supplierId', value)}
+                        placeholder="Selecione um fornecedor"
+                        searchPlaceholder="Pesquisar por nome, nome fantasia, CNPJ ou cidade"
+                        emptyText="Nenhum fornecedor encontrado."
+                      />
+                    </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="costCenter">Centro de Custo *</Label>
-                    <Select
-                      value={formData.costCenterId}
-                      onValueChange={(value) => handleInputChange('costCenterId', value)}
-                    >
-                      <SelectTrigger id="costCenter" className="mt-1">
-                        <SelectValue placeholder="Selecione um centro de custo" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {costCenters.map((center: any) => (
-                          <SelectItem key={center.id} value={center.id.toString()}>
-                            {center.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="mt-1">
+                      <SearchPicker
+                        options={costCenterOptions(costCenters)}
+                        value={formData.costCenterId}
+                        onChange={(value) => handleInputChange('costCenterId', value)}
+                        placeholder="Selecione um centro de custo"
+                        searchPlaceholder="Pesquisar centro de custo"
+                        emptyText="Nenhum centro de custo encontrado."
+                      />
+                    </div>
                   </div>
                   <div>
                     <Label htmlFor="paymentMethod">Forma de Pagamento *</Label>
