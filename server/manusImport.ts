@@ -123,7 +123,7 @@ const UNIQUE_TEXT: Record<string, string> = {
   asset_inventories: "code",
 };
 
-const ROLES = new Set(["user", "supervisor", "comprador", "almoxarifado", "admin"]);
+const ROLES = new Set(["user", "supervisor", "comprador", "almoxarifado", "gerente", "admin"]);
 const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 const norm = (v: unknown) =>
   String(v ?? "")

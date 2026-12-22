@@ -71,7 +71,7 @@ export default function Settings() {
     });
   };
 
-  if (user?.role !== "admin") {
+  if (user?.role !== "admin" && user?.role !== "gerente") {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Card className="w-full max-w-md">
@@ -80,7 +80,7 @@ export default function Settings() {
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">
-              Apenas administradores podem acessar as configurações do sistema.
+              Apenas o administrador e o gerente podem acessar as configurações do sistema.
             </p>
           </CardContent>
         </Card>
@@ -198,7 +198,7 @@ export default function Settings() {
         </CardContent>
       </Card>
 
-      <ImportBackupCard />
+      {user?.role === "admin" && <ImportBackupCard />}
 
       {/* Informações do Sistema */}
       <Card>

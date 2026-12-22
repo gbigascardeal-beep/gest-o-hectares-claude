@@ -24,6 +24,14 @@ const adminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
   return next({ ctx });
 });
 
+// Administrador ou Gerente (tudo, menos Usuários e importação de backup)
+const adminOrManagerProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  if (ctx.user.role !== "admin" && ctx.user.role !== "gerente") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Apenas o administrador ou o gerente pode fazer isso" });
+  }
+  return next({ ctx });
+});
+
 // Exclusões e cancelamentos gerais: qualquer perfil de função (menos "Usuário", que só consulta)
 const managerProcedure = protectedProcedure.use(async ({ ctx, next }) => {
   if (ctx.user.role === "user") {
@@ -327,7 +335,7 @@ export const appRouter = router({
       return await db.getCostCenters();
     }),
 
-    create: adminProcedure
+    create: adminOrManagerProcedure
       .input(
         z.object({
           name: z.string().min(1),
@@ -338,7 +346,7 @@ export const appRouter = router({
         return await db.createCostCenter(input);
       }),
 
-    update: adminProcedure
+    update: adminOrManagerProcedure
       .input(
         z.object({
           id: z.number(),
@@ -455,7 +463,7 @@ export const appRouter = router({
       )
       .mutation(async ({ input, ctx }) => {
         // Saída de estoque acontece pela Requisição de Saída; lançamento direto só o administrador (ajustes)
-        if (input.type === "saida" && ctx.user.role !== "admin") {
+        if (input.type === "saida" && ctx.user.role !== "admin" && ctx.user.role !== "gerente") {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "A saída de produtos é feita pela Requisição de Saída. Peça ao supervisor para abrir a requisição.",

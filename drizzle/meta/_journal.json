@@ -162,6 +162,13 @@
       "when": 1797980000000,
       "tag": "0022_importacao_backup_manus",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1797990000000,
+      "tag": "0023_perfil_gerente",
+      "breakpoints": true
     }
   ]
 }
