@@ -101,6 +101,7 @@ export default function EditPurchaseOrder() {
         costCenterId: order.costCenterId?.toString() || '',
         totalValue: order.totalValue || '0',
         observations: order.observations || '',
+        expectedDeliveryDate: (order as any).expectedDeliveryDate || '',
         paymentMethod: order.paymentMethod || 'a_vista',
         installments: order.installments || 1,
         status: order.status || 'solicitado',
@@ -207,6 +208,7 @@ export default function EditPurchaseOrder() {
         supplierId: parseInt(formData.supplierId),
         costCenterId: parseInt(formData.costCenterId),
         observations: formData.observations,
+        expectedDeliveryDate: formData.expectedDeliveryDate || null,
         paymentMethod: formData.paymentMethod,
         installments: parseInt(formData.installments),
         ...(canEditItems && items
@@ -431,6 +433,29 @@ export default function EditPurchaseOrder() {
                     />
                   </div>
                 )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="expectedDeliveryDate">Data prevista de entrega</Label>
+                    <Input
+                      id="expectedDeliveryDate"
+                      type="date"
+                      value={formData.expectedDeliveryDate}
+                      onChange={(e) => handleInputChange('expectedDeliveryDate', e.target.value)}
+                      className="mt-1"
+                    />
+                  </div>
+                  {(order as any)?.purchaseRequestId && (
+                    <div>
+                      <Label>Solicitação de compra atendida</Label>
+                      <div className="mt-1">
+                        <Button variant="outline" onClick={() => setLocation(`/purchase-requests/${(order as any).purchaseRequestId}`)}>
+                          Abrir solicitação
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 <div>
                   <Label htmlFor="observations">Observações</Label>

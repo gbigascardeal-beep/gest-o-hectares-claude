@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -137,6 +137,44 @@ export default function NewPurchaseOrder() {
   });
 
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+
+  // Solicitação de compra atendida por esta ordem (opcional) e previsão de entrega
+  const [purchaseRequestId, setPurchaseRequestId] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("solicitacao") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [expectedDeliveryDate, setExpectedDeliveryDate] = useState("");
+  const { data: openRequests = [] } = trpc.purchaseRequests.list.useQuery({});
+  const { data: linkedRequest } = trpc.purchaseRequests.getById.useQuery(Number(purchaseRequestId), {
+    enabled: !!purchaseRequestId,
+  });
+  const [prefilledFrom, setPrefilledFrom] = useState<string>("");
+  useEffect(() => {
+    if (!linkedRequest || prefilledFrom === purchaseRequestId) return;
+    setPrefilledFrom(purchaseRequestId);
+    const req: any = linkedRequest;
+    setFormData((prev) => ({ ...prev, costCenterId: prev.costCenterId || String(req.costCenterId ?? "") }));
+    const reqItems: any[] = req.items ?? [];
+    if (reqItems.length) {
+      setOrderItems((prev) =>
+        prev.length
+          ? prev
+          : reqItems.map((it) => ({
+              productId: "",
+              productName: String(it.description ?? ""),
+              quantity: String(it.quantity ?? ""),
+              unit: UNITS.some((u) => u.value === String(it.unit).toUpperCase()) ? String(it.unit).toUpperCase() : "UND",
+              unitValue: String(it.estimatedValue ?? ""),
+              discount: "0",
+              isSpecificUse: false,
+            }))
+      );
+      toast.info(`Itens da solicitação ${req.number} trazidos para a ordem. Confira os valores.`);
+    }
+  }, [linkedRequest, purchaseRequestId, prefilledFrom]);
   const [currentItem, setCurrentItem] = useState<OrderItem>({
     productId: "",
     productName: "",
@@ -280,6 +318,8 @@ export default function NewPurchaseOrder() {
         totalValue: finalTotalValue.toString(),
         freightValue: freightValue.toString(),
         observations: observations.trim() || undefined,
+        purchaseRequestId: purchaseRequestId ? Number(purchaseRequestId) : undefined,
+        expectedDeliveryDate: expectedDeliveryDate || undefined,
         items: orderItems.map(item => {
           const quantity = parseFloat(item.quantity) || 0;
           const unitValue = parseFloat(item.unitValue) || 0;
@@ -483,6 +523,44 @@ export default function NewPurchaseOrder() {
                     emptyText="Nenhum centro de custo encontrado."
                     className="h-11 text-base"
                   />
+                </div>
+              </div>
+
+              <div className="border-t pt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold text-gray-700">Solicitação de compra atendida (opcional)</Label>
+                  <SearchPicker
+                    options={[
+                      { value: "", label: "Nenhuma (compra avulsa)" },
+                      ...(openRequests as any[])
+                        .filter((r) => !["entregue", "cancelada", "nao_autorizada"].includes(r.status) || String(r.id) === purchaseRequestId)
+                        .map((r) => ({
+                          value: String(r.id),
+                          label: `${r.number} — ${r.requesterName ?? ""}`,
+                          hint: r.sector ?? undefined,
+                          keywords: `${r.costCenterName ?? ""}`,
+                        })),
+                    ]}
+                    value={purchaseRequestId}
+                    onChange={(v) => setPurchaseRequestId(v)}
+                    placeholder="Nenhuma (compra avulsa)"
+                    searchPlaceholder="Pesquisar pelo número, solicitante ou setor"
+                    emptyText="Nenhuma solicitação em aberto."
+                    className="h-11 text-base"
+                  />
+                  <p className="text-xs text-gray-500">
+                    Ligando a ordem à solicitação, o status, o fornecedor e a previsão de entrega aparecem nela automaticamente.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold text-gray-700">Data prevista de entrega</Label>
+                  <Input
+                    type="date"
+                    value={expectedDeliveryDate}
+                    onChange={(e) => setExpectedDeliveryDate(e.target.value)}
+                    className="h-11 text-base"
+                  />
+                  <p className="text-xs text-gray-500">Data que o fornecedor informou para a entrega.</p>
                 </div>
               </div>
 

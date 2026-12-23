@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { REQUEST_STATUS_LABEL } from "@shared/purchaseRequestStatus";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -342,14 +343,7 @@ export default function Reports() {
   }, [exitBySector]);
 
   // Status labels
-  const statusLabels: Record<string, string> = {
-    mercado_livre: "Mercado Livre",
-    em_negociacao: "Em Negociação",
-    aguardando_entrega: "Aguardando Entrega",
-    aguardando_aprovacao: "Aguardando Aprovação",
-    finalizado: "Finalizado",
-    aguardando_detalhes: "Aguardando Detalhes",
-  };
+  const statusLabels: Record<string, string> = REQUEST_STATUS_LABEL;
 
   // ============ PDF de cada relatório ============
   const today = new Date().toISOString().split("T")[0];
@@ -1587,14 +1581,14 @@ export default function Reports() {
                   color="blue"
                 />
                 <SummaryCard
-                  title="Finalizadas"
-                  value={(purchaseByStatus || []).find((p: any) => p.status === "finalizado")?.total || 0}
+                  title="Entregues"
+                  value={(purchaseByStatus || []).find((p: any) => p.status === "entregue")?.total || 0}
                   icon={Package}
                   color="green"
                 />
                 <SummaryCard
                   title="Em Andamento"
-                  value={(purchaseByStatus || []).filter((p: any) => p.status !== "finalizado").reduce((acc: number, p: any) => acc + p.total, 0)}
+                  value={(purchaseByStatus || []).filter((p: any) => !["entregue", "cancelada", "nao_autorizada"].includes(p.status)).reduce((acc: number, p: any) => acc + p.total, 0)}
                   icon={TrendingDown}
                   color="orange"
                 />

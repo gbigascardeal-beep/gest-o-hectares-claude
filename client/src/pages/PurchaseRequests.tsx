@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { REQUEST_STATUSES, REQUEST_STATUS_LABEL, REQUEST_STATUS_COLOR, type RequestStatus } from "@shared/purchaseRequestStatus";
 import { can } from "@shared/roles";
 import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
@@ -48,7 +49,7 @@ import {
 } from "lucide-react";
 
 type PriorityType = "baixa" | "media" | "alta" | "urgente";
-type StatusType = "mercado_livre" | "em_negociacao" | "aguardando_entrega" | "aguardando_aprovacao" | "finalizado" | "aguardando_detalhes";
+type StatusType = RequestStatus;
 
 const priorityLabels: Record<PriorityType, string> = {
   baixa: "Baixa",
@@ -57,14 +58,7 @@ const priorityLabels: Record<PriorityType, string> = {
   urgente: "Urgente",
 };
 
-const statusLabels: Record<StatusType, string> = {
-  mercado_livre: "Mercado Livre",
-  em_negociacao: "Em Negociação",
-  aguardando_entrega: "Aguardando Entrega",
-  aguardando_aprovacao: "Aguardando Aprovação",
-  finalizado: "Finalizado",
-  aguardando_detalhes: "Aguardando Detalhes do Pedido",
-};
+const statusLabels = REQUEST_STATUS_LABEL;
 
 const priorityColors: Record<PriorityType, string> = {
   baixa: "bg-blue-100 text-blue-800",
@@ -73,14 +67,7 @@ const priorityColors: Record<PriorityType, string> = {
   urgente: "bg-red-100 text-red-800",
 };
 
-const statusColors: Record<StatusType, string> = {
-  mercado_livre: "bg-yellow-100 text-yellow-800",
-  em_negociacao: "bg-blue-100 text-blue-800",
-  aguardando_entrega: "bg-purple-100 text-purple-800",
-  aguardando_aprovacao: "bg-orange-100 text-orange-800",
-  finalizado: "bg-green-100 text-green-800",
-  aguardando_detalhes: "bg-gray-100 text-gray-800",
-};
+const statusColors = REQUEST_STATUS_COLOR;
 
 export default function PurchaseRequests() {
   const { user } = useAuth();
@@ -168,7 +155,7 @@ export default function PurchaseRequests() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-gray-600">
-              Pendentes
+              Solicitadas
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -181,7 +168,7 @@ export default function PurchaseRequests() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-gray-600">
-              Em Negociação
+              Em cotação
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -207,12 +194,12 @@ export default function PurchaseRequests() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-gray-600">
-              Finalizados
+              Aguardando entrega
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-green-600">
-              {stats?.finished || 0}
+              {(stats as any)?.awaitingDelivery || 0}
             </div>
           </CardContent>
         </Card>
@@ -244,12 +231,9 @@ export default function PurchaseRequests() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos</SelectItem>
-                <SelectItem value="mercado_livre">Mercado Livre</SelectItem>
-                <SelectItem value="em_negociacao">Em Negociação</SelectItem>
-                <SelectItem value="aguardando_entrega">Aguardando Entrega</SelectItem>
-                <SelectItem value="aguardando_aprovacao">Aguardando Aprovação</SelectItem>
-                <SelectItem value="finalizado">Finalizado</SelectItem>
-                <SelectItem value="aguardando_detalhes">Aguardando Detalhes</SelectItem>
+                {REQUEST_STATUSES.map((st) => (
+                  <SelectItem key={st} value={st}>{REQUEST_STATUS_LABEL[st]}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
 
@@ -317,6 +301,8 @@ export default function PurchaseRequests() {
                     <TableHead className="font-semibold">Data</TableHead>
                     <TableHead className="font-semibold">Solicitante</TableHead>
                     <TableHead className="font-semibold">Setor</TableHead>
+                    <TableHead className="font-semibold">Fornecedor</TableHead>
+                    <TableHead className="font-semibold">Entrega prevista</TableHead>
                     <TableHead className="font-semibold text-right">
                       Prioridade
                     </TableHead>
@@ -337,6 +323,20 @@ export default function PurchaseRequests() {
                       <TableCell>{formatDate(request.date)}</TableCell>
                       <TableCell>{request.requesterName || "-"}</TableCell>
                       <TableCell>{request.sector}</TableCell>
+                      <TableCell>
+                        {request.supplierNames?.length ? (
+                          <span title={(request.orderNumbers || []).join(", ")}>{request.supplierNames.join(", ")}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {request.expectedDeliveryDate ? (
+                          formatDate(request.expectedDeliveryDate + "T12:00:00")
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">
                         <Badge
                           className={priorityColors[request.priority as PriorityType]}
@@ -422,12 +422,9 @@ export default function PurchaseRequests() {
                 <SelectValue placeholder="Selecione o novo status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="mercado_livre">Mercado Livre</SelectItem>
-                <SelectItem value="em_negociacao">Em Negociação</SelectItem>
-                <SelectItem value="aguardando_entrega">Aguardando Entrega</SelectItem>
-                <SelectItem value="aguardando_aprovacao">Aguardando Aprovação</SelectItem>
-                <SelectItem value="finalizado">Finalizado</SelectItem>
-                <SelectItem value="aguardando_detalhes">Aguardando Detalhes do Pedido</SelectItem>
+                {REQUEST_STATUSES.map((st) => (
+                  <SelectItem key={st} value={st}>{REQUEST_STATUS_LABEL[st]}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <div className="flex justify-end gap-3">

@@ -5,6 +5,7 @@ import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { backupHash, importManusBackup, summarizeBackup } from "./manusImport";
+import { REQUEST_STATUSES } from "@shared/purchaseRequestStatus";
 import * as db from "./db";
 import * as assetDb from "./assetDb";
 import * as toolLoansDb from "./toolLoansDb";
@@ -665,6 +666,8 @@ export const appRouter = router({
           totalValue: z.string(),
           freightValue: z.string().optional(),
           observations: z.string().optional(),
+          purchaseRequestId: z.number().int().positive().optional(),
+          expectedDeliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
           installmentDetails: z.array(
             z.object({
               dueDate: z.string(),
@@ -700,6 +703,8 @@ export const appRouter = router({
           totalValue: input.totalValue,
           freightValue: input.freightValue,
           observations: input.observations,
+          purchaseRequestId: input.purchaseRequestId ?? null,
+          expectedDeliveryDate: input.expectedDeliveryDate ?? null,
         });
 
         // Create order items if provided
@@ -730,6 +735,10 @@ export const appRouter = router({
               paymentMethod: inst.paymentMethod,
             });
           }
+        }
+
+        if (input.purchaseRequestId) {
+          await db.linkNewOrderToRequest(orderId, ctx.user.id);
         }
 
         return { success: true, orderId, orderNumber: (result as any).orderNumber as string };
@@ -772,6 +781,7 @@ export const appRouter = router({
           installments: z.number().optional(),
           totalValue: z.string().optional(),
           observations: z.string().optional(),
+          expectedDeliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
           // quando enviados, os produtos da ordem são substituídos e o total é recalculado no servidor
           items: z
             .array(
@@ -788,12 +798,19 @@ export const appRouter = router({
           adjustment: z.number().optional(), // frete + impostos - descontos gerais (R$)
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
         const { id, items, adjustment, totalValue, ...data } = input;
-        if (items) {
-          return await db.updatePurchaseOrderWithItems(id, data, items, adjustment ?? 0);
+        const before = await db.getPurchaseOrderById(id);
+        const result = items
+          ? await db.updatePurchaseOrderWithItems(id, data, items, adjustment ?? 0)
+          : await db.updatePurchaseOrder(id, { ...data, totalValue });
+        if (before) {
+          await db.noteOrderChangeOnRequest(id, ctx.user.id, {
+            supplierId: before.supplierId,
+            expectedDeliveryDate: (before as any).expectedDeliveryDate ?? null,
+          });
         }
-        return await db.updatePurchaseOrder(id, { ...data, totalValue });
+        return result;
       }),
 
     getItemsForEdit: protectedProcedure.input(z.number()).query(async ({ input }) => {
@@ -1109,7 +1126,7 @@ export const appRouter = router({
       .input(
         z.object({
           id: z.number(),
-          newStatus: z.enum(["mercado_livre", "em_negociacao", "aguardando_entrega", "aguardando_aprovacao", "finalizado", "aguardando_detalhes"]),
+          newStatus: z.enum(REQUEST_STATUSES),
           observation: z.string().optional(),
         })
       )
