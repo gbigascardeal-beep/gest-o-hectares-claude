@@ -1555,7 +1555,20 @@ export async function addPurchaseRequestComment(data: {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
-  return await db.insert(purchaseRequestComments).values(data);
+  // O comentário também entra no histórico da solicitação
+  return await db.transaction(async (tx) => {
+    const [request] = await tx.select().from(purchaseRequests).where(eq(purchaseRequests.id, data.requestId)).limit(1);
+    if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Solicitação não encontrada" });
+    const result = await tx.insert(purchaseRequestComments).values(data);
+    await tx.insert(purchaseRequestHistory).values({
+      requestId: data.requestId,
+      oldStatus: request.status,
+      newStatus: request.status,
+      changedBy: data.userId,
+      observation: `Comentário: ${data.message}`,
+    });
+    return result;
+  });
 }
 
 export async function getPurchaseRequestComments(requestId: number) {

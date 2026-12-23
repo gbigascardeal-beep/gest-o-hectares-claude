@@ -51,6 +51,7 @@ export default function PurchaseRequestDetails({ params }: any) {
   );
 
   const addCommentMutation = trpc.purchaseRequests.addComment.useMutation();
+  const utils = trpc.useUtils();
   const updateStatusMutation = trpc.purchaseRequests.updateStatus.useMutation();
 
   const handleAddComment = async () => {
@@ -65,7 +66,9 @@ export default function PurchaseRequestDetails({ params }: any) {
         message: newComment,
       });
       setNewComment("");
-      toast.success("Comentário adicionado");
+      await utils.purchaseRequests.getComments.invalidate();
+      await utils.purchaseRequests.getById.invalidate();
+      toast.success("Comentário adicionado e salvo no histórico");
     } catch (error) {
       console.error("Error adding comment:", error);
       toast.error("Erro ao adicionar comentário");
@@ -388,13 +391,19 @@ export default function PurchaseRequestDetails({ params }: any) {
                           <p className="font-medium">
                             {entry.oldStatus && entry.oldStatus !== entry.newStatus
                               ? `${statusLabels[entry.oldStatus] ?? entry.oldStatus} → ${statusLabels[entry.newStatus] ?? entry.newStatus}`
-                              : entry.oldStatus === entry.newStatus
-                                ? "Atualização da compra"
-                                : statusLabels[entry.newStatus] ?? entry.newStatus}
+                              : String(entry.observation ?? "").startsWith("Comentário:")
+                                ? "💬 Comentário"
+                                : String(entry.observation ?? "").startsWith("Anexo")
+                                  ? "📎 Anexo"
+                                  : entry.oldStatus === entry.newStatus
+                                    ? "Atualização"
+                                    : statusLabels[entry.newStatus] ?? entry.newStatus}
                           </p>
                           {entry.observation && (
-                            <p className="text-sm text-gray-700 mt-1">
-                              {entry.observation}
+                            <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap">
+                              {String(entry.observation).startsWith("Comentário:")
+                                ? String(entry.observation).slice("Comentário:".length).trim()
+                                : entry.observation}
                             </p>
                           )}
                           {entry.changedByName && (
