@@ -232,7 +232,15 @@ export default function NewExitRequest() {
               <div className="space-y-1">
                 <Label className="text-xs">Produto *</Label>
                 <ProductPicker
-                  products={(products || []).filter((p: any) => p.classification === "estoque")}
+                  products={(products || [])
+                    .filter(
+                      (p: any) =>
+                        p.classification === "estoque" ||
+                        (p.classification === "uso_especifico" && Number(p.currentQuantity) > 0)
+                    )
+                    .map((p: any) =>
+                      p.classification === "uso_especifico" ? { ...p, description: `${p.description} — Uso específico` } : p
+                    )}
                   value={selectedProductId}
                   onChange={setSelectedProductId}
                   placeholder="Selecione o produto"
