@@ -16,6 +16,7 @@ import {
   purchaseRequestItems,
   purchaseRequestHistory,
   purchaseRequestAttachments,
+  storedFiles,
   purchaseRequestComments,
   exitRequests,
   exitRequestItems,
@@ -1520,11 +1521,13 @@ export async function createPurchaseRequestItem(data: {
   suggestedSupplier?: string;
   estimatedValue: number;
   itemObservation?: string;
+  referenceLink?: string | null;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
   return await db.insert(purchaseRequestItems).values({
+    referenceLink: data.referenceLink || null,
     requestId: data.requestId,
     productCode: data.productCode || "SEM-CODIGO",
     description: data.description,
@@ -1642,11 +1645,143 @@ export async function getPurchaseRequestAttachments(requestId: number) {
     .orderBy(desc(purchaseRequestAttachments.uploadedAt));
 }
 
-export async function deletePurchaseRequestAttachment(id: number) {
+export async function deletePurchaseRequestAttachment(id: number, userId?: number) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
 
-  return await db.delete(purchaseRequestAttachments).where(eq(purchaseRequestAttachments.id, id));
+  const [att] = await db.select().from(purchaseRequestAttachments).where(eq(purchaseRequestAttachments.id, id)).limit(1);
+  if (!att) return { success: true };
+  await db.delete(purchaseRequestAttachments).where(eq(purchaseRequestAttachments.id, id));
+  const m = String(att.fileUrl).match(/^\/api\/files\/(\d+)$/);
+  if (m) await db.delete(storedFiles).where(eq(storedFiles.id, Number(m[1])));
+  if (userId) {
+    const [request] = await db.select().from(purchaseRequests).where(eq(purchaseRequests.id, att.requestId)).limit(1);
+    if (request) {
+      await db.insert(purchaseRequestHistory).values({
+        requestId: att.requestId,
+        oldStatus: request.status,
+        newStatus: request.status,
+        changedBy: userId,
+        observation: `Anexo removido: ${att.fileName}`,
+      });
+    }
+  }
+  return { success: true };
+}
+
+// ============ ARQUIVOS GUARDADOS NO BANCO ============
+export const ALLOWED_FILE_TYPES: Record<string, string> = {
+  "application/pdf": ".pdf",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "image/heic": ".heic",
+};
+export const MAX_FILE_BYTES = 15 * 1024 * 1024;
+
+/** Guarda um anexo da solicitação (no banco) e registra no histórico. */
+export async function addPurchaseRequestFile(data: {
+  requestId: number;
+  fileName: string;
+  mimeType: string;
+  content: Buffer;
+  uploadedBy: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const [request] = await db.select().from(purchaseRequests).where(eq(purchaseRequests.id, data.requestId)).limit(1);
+  if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Solicitação não encontrada" });
+  return await db.transaction(async (tx) => {
+    const [file] = await tx
+      .insert(storedFiles)
+      .values({
+        fileName: data.fileName,
+        mimeType: data.mimeType,
+        size: data.content.length,
+        data: data.content,
+        uploadedBy: data.uploadedBy,
+      })
+      .$returningId();
+    await tx.insert(purchaseRequestAttachments).values({
+      requestId: data.requestId,
+      fileUrl: `/api/files/${file.id}`,
+      fileName: data.fileName,
+      uploadedBy: data.uploadedBy,
+    });
+    await tx.insert(purchaseRequestHistory).values({
+      requestId: data.requestId,
+      oldStatus: request.status,
+      newStatus: request.status,
+      changedBy: data.uploadedBy,
+      observation: `Anexo adicionado: ${data.fileName}`,
+    });
+    return { success: true, fileId: file.id };
+  });
+}
+
+export async function getStoredFile(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const [file] = await db.select().from(storedFiles).where(eq(storedFiles.id, id)).limit(1);
+  return file;
+}
+
+/** Salva a edição da solicitação: dados gerais e lista de itens (substitui os itens). */
+export async function updatePurchaseRequest(
+  id: number,
+  header: { sector: string; costCenterId: number; priority: "baixa" | "media" | "alta" | "urgente"; desiredDate?: string; observations?: string },
+  items: {
+    description: string;
+    quantity: number;
+    unit: string;
+    estimatedValue: number;
+    desiredBrand?: string;
+    suggestedSupplier?: string;
+    itemObservation?: string;
+    referenceLink?: string | null;
+  }[],
+  userId: number
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return await db.transaction(async (tx) => {
+    const [request] = await tx.select().from(purchaseRequests).where(eq(purchaseRequests.id, id)).for("update");
+    if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Solicitação não encontrada" });
+    await tx
+      .update(purchaseRequests)
+      .set({
+        sector: header.sector,
+        costCenterId: header.costCenterId,
+        priority: header.priority,
+        desiredDate: header.desiredDate || null,
+        observations: header.observations ?? null,
+      })
+      .where(eq(purchaseRequests.id, id));
+    await tx.delete(purchaseRequestItems).where(eq(purchaseRequestItems.requestId, id));
+    for (const item of items) {
+      await tx.insert(purchaseRequestItems).values({
+        requestId: id,
+        productCode: "SEM-CODIGO",
+        description: item.description,
+        quantity: item.quantity,
+        unit: item.unit,
+        desiredBrand: item.desiredBrand || null,
+        suggestedSupplier: item.suggestedSupplier || null,
+        estimatedValue: item.estimatedValue.toString(),
+        itemObservation: item.itemObservation || null,
+        referenceLink: item.referenceLink || null,
+      });
+    }
+    await tx.insert(purchaseRequestHistory).values({
+      requestId: id,
+      oldStatus: request.status,
+      newStatus: request.status,
+      changedBy: userId,
+      observation: `Solicitação editada (${items.length} item(ns)).`,
+    });
+    return { success: true };
+  });
 }
 
 

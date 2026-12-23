@@ -1089,6 +1089,7 @@ export const appRouter = router({
             desiredBrand: z.string().optional(),
             suggestedSupplier: z.string().optional(),
             itemObservation: z.string().optional(),
+            referenceLink: z.string().trim().max(1000).regex(/^https?:\/\/\S+$/i, "O link precisa começar com http:// ou https://").optional().or(z.literal("")),
           })).optional(),
         })
       )
@@ -1111,11 +1112,48 @@ export const appRouter = router({
               desiredBrand: item.desiredBrand,
               suggestedSupplier: item.suggestedSupplier,
               itemObservation: item.itemObservation,
+              referenceLink: item.referenceLink || null,
             });
           }
         }
 
         return request;
+      }),
+
+    // Salva a edição da solicitação (dados e itens). Quem abriu, ou administrador/gerente/comprador.
+    update: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          sector: z.string().min(1),
+          costCenterId: z.number(),
+          priority: z.enum(["baixa", "media", "alta", "urgente"]),
+          desiredDate: z.string().optional(),
+          observations: z.string().optional(),
+          items: z
+            .array(
+              z.object({
+                description: z.string().min(1),
+                quantity: z.number().int().min(1),
+                unit: z.string().min(1),
+                estimatedValue: z.number().min(0),
+                desiredBrand: z.string().optional(),
+                suggestedSupplier: z.string().optional(),
+                itemObservation: z.string().optional(),
+                referenceLink: z.string().trim().max(1000).regex(/^https?:\/\/\S+$/i, "O link precisa começar com http:// ou https://").optional().or(z.literal("")),
+              })
+            )
+            .min(1, "Adicione pelo menos um item"),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        const request = await db.getPurchaseRequestById(input.id);
+        if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "Solicitação não encontrada" });
+        const allowed =
+          request.requesterId === ctx.user.id || ["admin", "gerente", "comprador"].includes(ctx.user.role);
+        if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "Só quem abriu a solicitação, o comprador ou a gerência podem editá-la" });
+        const { id, items, ...header } = input;
+        return await db.updatePurchaseRequest(id, header, items, ctx.user.id);
       }),
 
     getById: protectedProcedure.input(z.number()).query(async ({ input }) => {
@@ -1151,6 +1189,7 @@ export const appRouter = router({
           suggestedSupplier: z.string().optional(),
           estimatedValue: z.number().min(0),
           itemObservation: z.string().optional(),
+          referenceLink: z.string().trim().max(1000).regex(/^https?:\/\/\S+$/i, "O link precisa começar com http:// ou https://").optional().or(z.literal("")),
         })
       )
       .mutation(async ({ input }) => {
@@ -1200,17 +1239,35 @@ export const appRouter = router({
         return await db.getPurchaseRequestsStats(input);
       }),
 
+    // Anexo (PDF ou foto) enviado em base64; fica guardado no próprio banco
     uploadAttachment: protectedProcedure
       .input(
         z.object({
           requestId: z.number(),
-          fileUrl: z.string(),
-          fileName: z.string(),
+          fileName: z.string().min(1).max(255),
+          mimeType: z.string().max(100),
+          base64: z.string().min(1).max(25_000_000),
         })
       )
       .mutation(async ({ input, ctx }) => {
-        return await db.addPurchaseRequestAttachment({
-          ...input,
+        if (ctx.user.role === "user") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Seu perfil só pode consultar" });
+        }
+        const mime = input.mimeType.toLowerCase();
+        if (!db.ALLOWED_FILE_TYPES[mime]) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Envie apenas PDF ou foto (JPG, PNG, WEBP, GIF ou HEIC)." });
+        }
+        const content = Buffer.from(input.base64, "base64");
+        if (content.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Arquivo vazio." });
+        if (content.length > db.MAX_FILE_BYTES) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Arquivo muito grande: o limite é 15 MB." });
+        }
+        const fileName = input.fileName.replace(/[\\/\r\n"]/g, "_").slice(0, 255);
+        return await db.addPurchaseRequestFile({
+          requestId: input.requestId,
+          fileName,
+          mimeType: mime,
+          content,
           uploadedBy: ctx.user.id,
         });
       }),
@@ -1223,8 +1280,11 @@ export const appRouter = router({
 
     deleteAttachment: protectedProcedure
       .input(z.number())
-      .mutation(async ({ input }) => {
-        return await db.deletePurchaseRequestAttachment(input);
+      .mutation(async ({ input, ctx }) => {
+        if (ctx.user.role === "user") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Seu perfil só pode consultar" });
+        }
+        return await db.deletePurchaseRequestAttachment(input, ctx.user.id);
       }),
   }),
   dashboard: router({

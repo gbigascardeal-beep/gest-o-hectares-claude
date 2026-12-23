@@ -1,4 +1,5 @@
 import {
+  customType,
   int,
   mysqlEnum,
   mysqlTable,
@@ -250,6 +251,7 @@ export const purchaseRequestItems = mysqlTable("purchase_request_items", {
   suggestedSupplier: varchar("suggested_supplier", { length: 100 }),
   estimatedValue: decimal("estimated_value", { precision: 12, scale: 2 }).notNull(),
   itemObservation: text("item_observation"),
+  referenceLink: varchar("reference_link", { length: 1000 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -692,5 +694,25 @@ export const dataImports = mysqlTable("data_imports", {
   generatedAt: varchar("generated_at", { length: 40 }),
   importedBy: int("imported_by"),
   summary: longtext("summary"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+/** Conteúdo binário (arquivos guardados no próprio banco). */
+const longblob = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "longblob";
+  },
+});
+
+/**
+ * Arquivos enviados pelo sistema (anexos de solicitações etc.), guardados no próprio banco.
+ */
+export const storedFiles = mysqlTable("stored_files", {
+  id: int("id").autoincrement().primaryKey(),
+  fileName: varchar("file_name", { length: 255 }).notNull(),
+  mimeType: varchar("mime_type", { length: 100 }).notNull(),
+  size: int("size").notNull(),
+  data: longblob("data").notNull(),
+  uploadedBy: int("uploaded_by"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });

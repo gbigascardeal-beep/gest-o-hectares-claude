@@ -265,6 +265,10 @@ export default function NewPurchaseOrder() {
     toast.success("Produto adicionado");
   };
 
+  const updateOrderItem = (index: number, patch: Partial<OrderItem>) => {
+    setOrderItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
+  };
+
   const handleRemoveItem = (index: number) => {
     setOrderItems(orderItems.filter((_, i) => i !== index));
     toast.success("Produto removido");
@@ -301,6 +305,16 @@ export default function NewPurchaseOrder() {
   };
 
   const handleSubmit = async () => {
+    for (let i = 0; i < orderItems.length; i++) {
+      const it = orderItems[i];
+      const qty = parseFloat(it.quantity);
+      const unit = parseFloat(it.unitValue);
+      const disc = parseFloat(it.discount || "0") || 0;
+      const name = it.productName || `Produto ${i + 1}`;
+      if (!Number.isInteger(qty) || qty < 1) return toast.error(`${name}: a quantidade precisa ser um número inteiro maior que zero`);
+      if (!(unit >= 0)) return toast.error(`${name}: informe o valor unitário`);
+      if (disc < 0 || qty * unit - disc < 0) return toast.error(`${name}: o desconto é maior que o valor do item`);
+    }
     try {
       const freightValue = parseFloat(transportData.freightValue) || 0;
       const finalTotalValue = totals.total;
@@ -719,24 +733,63 @@ export default function NewPurchaseOrder() {
                   <h3 className="font-bold text-gray-900 mb-4">Produtos Adicionados</h3>
                   <div className="space-y-3">
                     {orderItems.map((item, index) => (
-                      <div key={index} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200">
-                        <div className="flex-1">
+                      <div key={index} className="p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
+                        <div className="flex items-start justify-between gap-3">
                           <p className="font-medium text-gray-900">
                             {item.productName || `Produto #${item.productId}`}
                             {item.isSpecificUse && <span className="ml-2 text-xs font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded">Uso específico</span>}
                           </p>
-                          <p className="text-sm text-gray-600">
-                            {item.quantity} {item.unit} × R$ {parseFloat(item.unitValue).toFixed(2)} = R$ {(parseFloat(item.quantity || "0") * parseFloat(item.unitValue || "0") - parseFloat(item.discount || "0")).toFixed(2)}
-                          </p>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRemoveItem(index)}
+                            className="text-red-600 hover:bg-red-50"
+                            title="Remover item"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleRemoveItem(index)}
-                          className="text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
+                          <div>
+                            <Label className="text-xs text-gray-600">Quantidade ({item.unit})</Label>
+                            <Input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={item.quantity}
+                              onChange={(e) => updateOrderItem(index, { quantity: e.target.value })}
+                              className="h-10"
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-xs text-gray-600">Valor unitário (R$)</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={item.unitValue}
+                              onChange={(e) => updateOrderItem(index, { unitValue: e.target.value })}
+                              className="h-10"
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-xs text-gray-600">Desconto (R$)</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={item.discount}
+                              onChange={(e) => updateOrderItem(index, { discount: e.target.value })}
+                              className="h-10"
+                            />
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-gray-600">Total do item</p>
+                            <p className="text-lg font-bold text-gray-900">
+                              {(parseFloat(item.quantity || "0") * parseFloat(item.unitValue || "0") - parseFloat(item.discount || "0")).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                            </p>
+                          </div>
+                        </div>
                       </div>
                     ))}
                   </div>
