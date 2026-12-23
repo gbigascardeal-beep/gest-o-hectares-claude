@@ -340,11 +340,12 @@ export async function getProductsBelowMinStock() {
 export function isProductBelowMinAlert(
   product: typeof products.$inferSelect
 ): boolean {
-  const minLimit =
-    product.classification === "estoque"
-      ? product.minStockEstoque
-      : product.minStockUsoEspecifico;
-  return product.currentQuantity <= minLimit;
+  if (product.classification === "estoque") {
+    return product.currentQuantity <= product.minStockEstoque;
+  }
+  // uso específico: só alerta se tiver um mínimo definido (os criados pela ordem de compra ficam com 0)
+  const minLimit = product.minStockUsoEspecifico ?? 0;
+  return minLimit > 0 && product.currentQuantity <= minLimit;
 }
 
 export async function getProductsBelowMinAlert() {
@@ -809,17 +810,28 @@ export async function changePurchaseOrderStatus(id: number, newStatus: PurchaseO
           ? (await tx.select().from(products).where(eq(products.id, productId)).for("update"))[0]
           : undefined;
 
+        // Uso específico: o item sempre vai para um cadastro classificado como "Uso específico"
+        // (nunca soma no produto de estoque de mesmo nome) e fica no Almoxarifado até ser retirado.
+        if (item.isSpecificUse && product && product.classification !== "uso_especifico") {
+          product = undefined;
+        }
+
         if (!product) {
           const name = normalizeName(item.productName ?? "");
           if (!name) {
             throw new TRPCError({ code: "BAD_REQUEST", message: "Há um item sem produto nem nome. Corrija a ordem antes de marcar como entregue." });
           }
-          // evita duplicar: usa o produto de mesmo nome, se já existir
+          // evita duplicar: usa o produto de mesmo nome (e mesma classificação), se já existir
+          const classification = item.isSpecificUse ? "uso_especifico" : "estoque";
           product = (
             await tx
               .select()
               .from(products)
-              .where(sql`lower(trim(${products.description})) = ${name.toLowerCase()}`)
+              .where(
+                item.isSpecificUse
+                  ? and(sql`lower(trim(${products.description})) = ${name.toLowerCase()}`, eq(products.classification, "uso_especifico"))
+                  : sql`lower(trim(${products.description})) = ${name.toLowerCase()}`
+              )
               .limit(1)
               .for("update")
           )[0];
@@ -828,9 +840,12 @@ export async function changePurchaseOrderStatus(id: number, newStatus: PurchaseO
               .insert(products)
               .values({
                 description: name,
-                classification: item.isSpecificUse ? "uso_especifico" : "estoque",
+                classification,
+                localAlocacao: "Almoxarifado",
                 costCenterId: order.costCenterId,
                 currentQuantity: 0,
+                // item de uso específico chega para um uso certo: não gera alerta de estoque baixo
+                ...(item.isSpecificUse ? { minStock: 0, maxStock: 0, minStockUsoEspecifico: 0 } : {}),
               })
               .$returningId();
             product = (await tx.select().from(products).where(eq(products.id, created.id)).for("update"))[0];
@@ -838,8 +853,6 @@ export async function changePurchaseOrderStatus(id: number, newStatus: PurchaseO
           productId = product.id;
           await tx.update(purchaseOrderItems).set({ productId }).where(eq(purchaseOrderItems.id, item.id));
         }
-
-        if (item.isSpecificUse) continue; // uso específico: fica cadastrado, mas não entra no estoque
 
         const [movement] = await tx
           .insert(stockMovements)
@@ -850,7 +863,9 @@ export async function changePurchaseOrderStatus(id: number, newStatus: PurchaseO
             costCenterId: order.costCenterId,
             userId,
             pricePerUnit: item.unitValue,
-            notes: `Entrada - Ordem de compra ${order.orderNumber}`,
+            notes: item.isSpecificUse
+              ? `Entrada - Ordem de compra ${order.orderNumber} (uso específico, aguardando retirada no almoxarifado)`
+              : `Entrada - Ordem de compra ${order.orderNumber}`,
           })
           .$returningId();
         await tx
