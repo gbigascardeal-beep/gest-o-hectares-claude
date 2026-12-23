@@ -62,7 +62,7 @@ const statusColors: Record<StatusType, string> = {
 
 export default function ExitRequests() {
   const { user } = useAuth();
-  const canCreate = can(user?.role, "createRequests");
+  const canCreate = can(user?.role, "createExitRequests");
   const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");

@@ -68,7 +68,7 @@ export async function createLocalUser(data: {
   name: string;
   email: string;
   passwordHash: string;
-  role: "user" | "supervisor" | "comprador" | "almoxarifado" | "gerente" | "admin";
+  role: "user" | "supervisor" | "comprador" | "almoxarifado" | "almoxarife" | "gerente" | "admin";
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -89,7 +89,7 @@ export async function createLocalUser(data: {
 
 export async function updateUserById(
   id: number,
-  data: { name?: string; role?: "user" | "supervisor" | "comprador" | "almoxarifado" | "gerente" | "admin"; isActive?: boolean; passwordHash?: string }
+  data: { name?: string; role?: "user" | "supervisor" | "comprador" | "almoxarifado" | "almoxarife" | "gerente" | "admin"; isActive?: boolean; passwordHash?: string }
 ) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -2364,7 +2364,7 @@ export type ImportUserRow = {
   openId?: string;
   name: string;
   email: string;
-  role: "user" | "supervisor" | "comprador" | "almoxarifado" | "gerente" | "admin";
+  role: "user" | "supervisor" | "comprador" | "almoxarifado" | "almoxarife" | "gerente" | "admin";
   createdAt?: Date;
 };
 

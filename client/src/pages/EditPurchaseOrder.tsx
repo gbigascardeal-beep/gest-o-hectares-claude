@@ -312,6 +312,7 @@ export default function EditPurchaseOrder() {
               Alterar Status
             </Button>
 )}
+{can(user?.role, "manageOrders") && (
             <Button
               onClick={handleSave}
               disabled={isSaving}
@@ -329,6 +330,7 @@ export default function EditPurchaseOrder() {
                 </>
               )}
             </Button>
+)}
           </div>
         </div>
       </div>
@@ -639,7 +641,7 @@ export default function EditPurchaseOrder() {
                 <SelectContent>
                   <SelectItem value="solicitado">Solicitado</SelectItem>
                   <SelectItem value="entregue">Entregue (dá entrada no estoque)</SelectItem>
-                  {can(user?.role, "manageOrders") && <SelectItem value="cancelada">Cancelado</SelectItem>}
+                  {can(user?.role, "cancelOrders") && <SelectItem value="cancelada">Cancelado</SelectItem>}
                 </SelectContent>
               </Select>
             </div>
