@@ -169,6 +169,13 @@
       "when": 1797990000000,
       "tag": "0023_perfil_gerente",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1798060000000,
+      "tag": "0024_perfil_almoxarife",
+      "breakpoints": true
     }
   ]
 }

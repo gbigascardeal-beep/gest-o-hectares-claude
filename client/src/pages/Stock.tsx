@@ -105,7 +105,7 @@ const money = (value: number) =>
 export default function Stock() {
   const { user } = useAuth();
   const canMove = can(user?.role, "handleStock");
-  const isAdmin = user?.role === "admin" || user?.role === "gerente";
+  const isAdmin = can(user?.role, "directStockExit");
   const [isOpen, setIsOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);

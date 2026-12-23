@@ -50,6 +50,7 @@ const manageOrdersProcedure = permissionProcedure("manageOrders", "Apenas o comp
 const deliverOrdersProcedure = permissionProcedure("deliverOrders", "Apenas comprador, supervisor de almoxarifado ou administrador pode alterar o status da ordem");
 const createRequestsProcedure = permissionProcedure("createRequests", "Apenas supervisores (ou o administrador) podem abrir solicitações e requisições");
 const updateRequestStatusProcedure = permissionProcedure("updateRequestStatus", "Apenas o comprador ou o administrador pode alterar o status da solicitação");
+const createExitRequestsProcedure = permissionProcedure("createExitRequests", "Seu perfil não pode abrir requisições de saída");
 const handleStockProcedure = permissionProcedure("handleStock", "Apenas o supervisor de almoxarifado ou o administrador pode mexer no estoque");
 const manageExitRequestsProcedure = permissionProcedure("manageExitRequests", "Seu perfil não pode cancelar ou excluir requisições de saída");
 
@@ -508,7 +509,7 @@ export const appRouter = router({
       )
       .mutation(async ({ input, ctx }) => {
         // Saída de estoque acontece pela Requisição de Saída; lançamento direto só o administrador (ajustes)
-        if (input.type === "saida" && ctx.user.role !== "admin" && ctx.user.role !== "gerente") {
+        if (input.type === "saida" && !can(ctx.user.role, "directStockExit")) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "A saída de produtos é feita pela Requisição de Saída. Peça ao supervisor para abrir a requisição.",
@@ -747,8 +748,8 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
-        if (input.status === "cancelada" && !can(ctx.user.role, "manageOrders")) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "Apenas o comprador ou o administrador pode cancelar uma ordem" });
+        if (input.status === "cancelada" && !can(ctx.user.role, "cancelOrders")) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Seu perfil não pode cancelar uma ordem de compra" });
         }
         return await db.changePurchaseOrderStatus(input.id, input.status, ctx.user.id);
       }),
@@ -1249,7 +1250,7 @@ export const appRouter = router({
         return db.getExitRequests(input || {});
       }),
 
-    create: createRequestsProcedure
+    create: createExitRequestsProcedure
       .input(
         z.object({
           sector: z.string().min(1),
