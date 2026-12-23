@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { calcOrderTotals, formatOrderNumber, itemTotal } from "@shared/orderTotals";
-import { eq, and, gte, lte, like, desc, asc, gt, sql, or, count, sum } from "drizzle-orm";
+import { eq, and, gte, lte, like, desc, asc, gt, sql, or, count, sum, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users,
@@ -606,6 +606,8 @@ export async function createPurchaseOrder(data: {
   totalValue: string | number;
   freightValue?: string | number;
   observations?: string;
+  purchaseRequestId?: number | null;
+  expectedDeliveryDate?: string | null;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -645,6 +647,8 @@ export async function createPurchaseOrder(data: {
         totalValue: totalValueNum.toString(),
         freightValue: freightValueNum !== undefined ? freightValueNum.toString() : '0.00',
         observations: data.observations,
+        purchaseRequestId: data.purchaseRequestId ?? null,
+        expectedDeliveryDate: data.expectedDeliveryDate || null,
       });
     } catch (error) {
       if (isDuplicateKey(error)) continue;
@@ -884,8 +888,116 @@ export async function changePurchaseOrderStatus(id: number, newStatus: PurchaseO
       .set({ status: newStatus, stockAppliedAt: newStatus === "entregue" ? new Date() : null })
       .where(eq(purchaseOrders.id, id));
 
+    if (order.purchaseRequestId) {
+      const label = newStatus === "entregue" ? "entregue" : newStatus === "cancelada" ? "cancelada" : "voltou para Solicitado";
+      await syncPurchaseRequestFromOrders(tx, order.purchaseRequestId, userId, `Ordem de compra ${order.orderNumber} ${label}.`);
+    }
+
     return { status: newStatus, entriesApplied, entriesReverted };
   });
+}
+
+const fmtDateBR = (iso?: string | null) => {
+  if (!iso) return "";
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+};
+
+/**
+ * Atualiza a solicitação de compra conforme as ordens ligadas a ela e registra no histórico:
+ * - alguma ordem ativa (não cancelada) e nem todas entregues → "Aguardando entrega"
+ * - todas as ordens ativas entregues → "Entregue"
+ * - nenhuma ordem ativa (todas canceladas) → volta para "Em cotação"
+ */
+export async function syncPurchaseRequestFromOrders(executor: any, requestId: number, userId: number, event: string) {
+  const [request] = await executor.select().from(purchaseRequests).where(eq(purchaseRequests.id, requestId)).limit(1);
+  if (!request) return;
+  const orders = await executor.select().from(purchaseOrders).where(eq(purchaseOrders.purchaseRequestId, requestId));
+  const active = orders.filter((o: any) => o.status !== "cancelada");
+  let next: string = request.status;
+  if (active.length === 0) {
+    if (request.status === "aguardando_entrega" || request.status === "entregue") next = "em_cotacao";
+  } else if (active.every((o: any) => o.status === "entregue")) {
+    next = "entregue";
+  } else {
+    next = "aguardando_entrega";
+  }
+  if (next !== request.status) {
+    await executor.update(purchaseRequests).set({ status: next as any }).where(eq(purchaseRequests.id, requestId));
+  }
+  await executor.insert(purchaseRequestHistory).values({
+    requestId,
+    oldStatus: request.status,
+    newStatus: next,
+    changedBy: userId,
+    observation: event,
+  });
+}
+
+/** Chamada logo depois de criar uma ordem ligada a uma solicitação. */
+export async function linkNewOrderToRequest(orderId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return;
+  const [order] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, orderId)).limit(1);
+  if (!order?.purchaseRequestId) return;
+  const [supplier] = await db.select().from(suppliers).where(eq(suppliers.id, order.supplierId)).limit(1);
+  const parts = [`Ordem de compra ${order.orderNumber} gerada`];
+  if (supplier) parts.push(`fornecedor ${supplier.companyName}`);
+  if (order.expectedDeliveryDate) parts.push(`entrega prevista para ${fmtDateBR(order.expectedDeliveryDate)}`);
+  await syncPurchaseRequestFromOrders(db, order.purchaseRequestId, userId, parts.join(" — ") + ".");
+}
+
+/** Registra no histórico da solicitação mudanças feitas na ordem (fornecedor, previsão de entrega). */
+export async function noteOrderChangeOnRequest(orderId: number, userId: number, before: { supplierId: number; expectedDeliveryDate: string | null }) {
+  const db = await getDb();
+  if (!db) return;
+  const [order] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, orderId)).limit(1);
+  if (!order?.purchaseRequestId) return;
+  const notes: string[] = [];
+  if (order.supplierId !== before.supplierId) {
+    const [supplier] = await db.select().from(suppliers).where(eq(suppliers.id, order.supplierId)).limit(1);
+    notes.push(`fornecedor alterado para ${supplier?.companyName ?? "#" + order.supplierId}`);
+  }
+  if ((order.expectedDeliveryDate ?? null) !== (before.expectedDeliveryDate ?? null)) {
+    notes.push(
+      order.expectedDeliveryDate
+        ? `entrega prevista alterada para ${fmtDateBR(order.expectedDeliveryDate)}`
+        : "previsão de entrega removida"
+    );
+  }
+  if (!notes.length) return;
+  const [request] = await db.select().from(purchaseRequests).where(eq(purchaseRequests.id, order.purchaseRequestId)).limit(1);
+  if (!request) return;
+  await db.insert(purchaseRequestHistory).values({
+    requestId: request.id,
+    oldStatus: request.status,
+    newStatus: request.status,
+    changedBy: userId,
+    observation: `Ordem de compra ${order.orderNumber}: ${notes.join("; ")}.`,
+  });
+}
+
+/** Ordens de compra ligadas a cada solicitação (para lista e detalhe). */
+export async function getOrdersForRequests(requestIds: number[]) {
+  const db = await getDb();
+  if (!db || requestIds.length === 0) return [];
+  return await db
+    .select({
+      id: purchaseOrders.id,
+      orderNumber: purchaseOrders.orderNumber,
+      status: purchaseOrders.status,
+      purchaseRequestId: purchaseOrders.purchaseRequestId,
+      expectedDeliveryDate: purchaseOrders.expectedDeliveryDate,
+      totalValue: purchaseOrders.totalValue,
+      createdAt: purchaseOrders.createdAt,
+      supplierId: purchaseOrders.supplierId,
+      supplierName: suppliers.companyName,
+      supplierTradeName: suppliers.tradeName,
+    })
+    .from(purchaseOrders)
+    .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id))
+    .where(inArray(purchaseOrders.purchaseRequestId, requestIds))
+    .orderBy(asc(purchaseOrders.createdAt));
 }
 
 // ============ PURCHASE ORDER ITEMS OPERATIONS ============
@@ -978,6 +1090,7 @@ export async function updatePurchaseOrderWithItems(
     paymentMethod?: "a_vista" | "parcelado";
     installments?: number;
     observations?: string;
+    expectedDeliveryDate?: string | null;
   },
   items: EditableOrderItem[],
   adjustment: number
@@ -1066,6 +1179,7 @@ export async function updatePurchaseOrder(
     totalValue?: string;
     freightValue?: string | number;
     observations?: string;
+    expectedDeliveryDate?: string | null;
   }
 ) {
   const db = await getDb();
@@ -1214,7 +1328,7 @@ export async function createPurchaseRequest(data: {
     priority: data.priority,
     desiredDate: data.desiredDate,
     observations: data.observations,
-    status: "mercado_livre",
+    status: "solicitada",
   });
 
   // Get the created request with ID
@@ -1290,7 +1404,19 @@ export async function getPurchaseRequests(filters?: {
       query = query.where(and(...conditions));
     }
 
-    return await query.orderBy(desc(purchaseRequests.createdAt));
+    const rows = await query.orderBy(desc(purchaseRequests.createdAt));
+    const orders = await getOrdersForRequests(rows.map((r: any) => r.id));
+    return rows.map((r: any) => {
+      const mine = orders.filter((o) => o.purchaseRequestId === r.id && o.status !== "cancelada");
+      const names = Array.from(new Set(mine.map((o) => o.supplierTradeName || o.supplierName).filter(Boolean)));
+      const dates = mine.filter((o) => o.status !== "entregue").map((o) => o.expectedDeliveryDate).filter(Boolean).sort();
+      return {
+        ...r,
+        supplierNames: names as string[],
+        expectedDeliveryDate: (dates[0] ?? mine.map((o) => o.expectedDeliveryDate).filter(Boolean).sort().pop() ?? null) as string | null,
+        orderNumbers: mine.map((o) => o.orderNumber),
+      };
+    });
   } catch (error) {
     console.error("[Database] Failed to get purchase requests:", error);
     return [];
@@ -1339,12 +1465,20 @@ export async function getPurchaseRequestWithDetails(id: number) {
     .from(purchaseRequestAttachments)
     .where(eq(purchaseRequestAttachments.requestId, id));
 
+  const orders = await getOrdersForRequests([id]);
+  const userIds = Array.from(new Set(history.map((h) => h.changedBy)));
+  const names = userIds.length
+    ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))
+    : [];
+  const historyWithNames = history.map((h) => ({ ...h, changedByName: names.find((u) => u.id === h.changedBy)?.name ?? null }));
+
   return {
     ...request,
     items,
-    history,
+    history: historyWithNames,
     comments,
     attachments,
+    orders,
   };
 }
 
@@ -1464,10 +1598,11 @@ export async function getPurchaseRequestsStats(filters?: {
     const requests = await baseQuery;
 
     return {
-      pending: requests.filter(r => r.status === "mercado_livre").length,
-      inNegotiation: requests.filter(r => r.status === "em_negociacao").length,
+      pending: requests.filter(r => r.status === "solicitada").length,
+      inNegotiation: requests.filter(r => r.status === "em_cotacao").length,
       urgent: requests.filter(r => r.priority === "urgente").length,
-      finished: requests.filter(r => r.status === "finalizado").length,
+      finished: requests.filter(r => r.status === "entregue").length,
+      awaitingDelivery: requests.filter(r => r.status === "aguardando_entrega").length,
     };
   } catch (error) {
     console.error("[Database] Failed to get purchase request stats:", error);

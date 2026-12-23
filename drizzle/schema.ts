@@ -141,6 +141,10 @@ export const purchaseOrders = mysqlTable("purchase_orders", {
   firstInstallmentDate: varchar("first_installment_date", { length: 10 }),
   firstInstallmentTerm: int("first_installment_term"),
   internalObservations: longtext("internal_observations"),
+  // Solicitação de compra atendida por esta ordem (atualiza a solicitação automaticamente)
+  purchaseRequestId: int("purchase_request_id"),
+  // Data prevista de entrega informada pelo comprador (AAAA-MM-DD)
+  expectedDeliveryDate: varchar("expected_delivery_date", { length: 10 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -215,7 +219,16 @@ export const purchaseRequests = mysqlTable("purchase_requests", {
   priority: mysqlEnum("priority", ["baixa", "media", "alta", "urgente"]).default("media").notNull(),
   desiredDate: varchar("desired_date", { length: 10 }),
   observations: longtext("observations"),
-  status: mysqlEnum("status", ["mercado_livre", "em_negociacao", "aguardando_entrega", "aguardando_aprovacao", "finalizado", "aguardando_detalhes"]).default("mercado_livre").notNull(),
+  status: mysqlEnum("status", [
+    "solicitada",
+    "em_cotacao",
+    "aguardando_aprovacao",
+    "aguardando_entrega",
+    "entregue",
+    "aguardando_detalhes",
+    "nao_autorizada",
+    "cancelada",
+  ]).default("solicitada").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

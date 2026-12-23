@@ -21,7 +21,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLocation } from "wouter";
-import { ArrowLeft, Send, Download, FileUp, Trash2 } from "lucide-react";
+import { ArrowLeft, Send, Download, FileUp, Trash2, ShoppingCart, Truck, CalendarDays } from "lucide-react";
+import { REQUEST_STATUSES, REQUEST_STATUS_LABEL, REQUEST_STATUS_COLOR } from "@shared/purchaseRequestStatus";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { can } from "@shared/roles";
 import { toast } from "sonner";
 import { useState, useEffect, useRef } from "react";
 
@@ -32,6 +35,8 @@ interface RouteProps {
 export default function PurchaseRequestDetails({ params }: any) {
   const id = params?.id;
   const [, navigate] = useLocation();
+  const { user } = useAuth();
+  const canBuy = can(user?.role, "manageOrders");
   const [newComment, setNewComment] = useState("");
   const [newStatus, setNewStatus] = useState("");
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -114,23 +119,9 @@ export default function PurchaseRequestDetails({ params }: any) {
     );
   }
 
-  const statusLabels: Record<string, string> = {
-    mercado_livre: "Mercado Livre",
-    em_negociacao: "Em Negociação",
-    aguardando_entrega: "Aguardando Entrega",
-    aguardando_aprovacao: "Aguardando Aprovação",
-    finalizado: "Finalizado",
-    aguardando_detalhes: "Aguardando Detalhes do Pedido",
-  };
+  const statusLabels = REQUEST_STATUS_LABEL;
 
-  const statusColors: Record<string, string> = {
-    mercado_livre: "bg-yellow-100 text-yellow-800",
-    em_negociacao: "bg-blue-100 text-blue-800",
-    aguardando_entrega: "bg-purple-100 text-purple-800",
-    aguardando_aprovacao: "bg-orange-100 text-orange-800",
-    finalizado: "bg-green-100 text-green-800",
-    aguardando_detalhes: "bg-gray-100 text-gray-800",
-  };
+  const statusColors = REQUEST_STATUS_COLOR;
 
   const priorityLabels: Record<string, string> = {
     baixa: "Baixa",
@@ -147,9 +138,22 @@ export default function PurchaseRequestDetails({ params }: any) {
   };
 
   const formatDate = (date: Date | string) => {
-    const d = typeof date === "string" ? new Date(date) : date;
+    const d =
+      typeof date === "string"
+        ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(date) ? date + "T12:00:00" : date)
+        : date;
     return d.toLocaleDateString("pt-BR");
   };
+  const formatDateTime = (date: Date | string) =>
+    new Date(date).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const orders: any[] = (request as any).orders ?? [];
+  const activeOrders = orders.filter((o) => o.status !== "cancelada");
+  const orderStatusLabel: Record<string, string> = { solicitado: "Aguardando entrega", entregue: "Entregue", cancelada: "Cancelada" };
+  const nextDelivery = activeOrders
+    .filter((o) => o.status !== "entregue")
+    .map((o) => o.expectedDeliveryDate)
+    .filter(Boolean)
+    .sort()[0];
 
   return (
     <div className="space-y-6">
@@ -168,6 +172,12 @@ export default function PurchaseRequestDetails({ params }: any) {
             Criada em {formatDate(request.createdAt)}
           </p>
         </div>
+        {canBuy && !["entregue", "cancelada", "nao_autorizada"].includes(request.status) && (
+          <Button className="gap-2" onClick={() => navigate(`/purchase-orders/new?solicitacao=${request.id}`)}>
+            <ShoppingCart className="h-4 w-4" />
+            Gerar ordem de compra
+          </Button>
+        )}
         <Button variant="outline" className="gap-2">
           <Download className="h-4 w-4" />
           Exportar
@@ -194,6 +204,77 @@ export default function PurchaseRequestDetails({ params }: any) {
           </CardContent>
         </Card>
       </div>
+
+      {/* Compra */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <ShoppingCart className="h-5 w-5" /> Compra
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <p className="text-sm text-gray-600 flex items-center gap-1"><CalendarDays className="h-4 w-4" /> Data da solicitação</p>
+              <p className="font-semibold">{formatDate(request.date ?? request.createdAt)}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 flex items-center gap-1"><Truck className="h-4 w-4" /> Fornecedor</p>
+              <p className="font-semibold">
+                {activeOrders.length
+                  ? Array.from(new Set(activeOrders.map((o) => o.supplierTradeName || o.supplierName))).join(", ")
+                  : "Ainda não comprado"}
+              </p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-600 flex items-center gap-1"><CalendarDays className="h-4 w-4" /> Entrega prevista</p>
+              <p className="font-semibold">
+                {nextDelivery ? formatDate(nextDelivery) : activeOrders.length ? "Não informada" : "—"}
+              </p>
+            </div>
+          </div>
+          {orders.length > 0 && (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-gray-50">
+                    <TableHead className="font-semibold">Ordem de compra</TableHead>
+                    <TableHead className="font-semibold">Fornecedor</TableHead>
+                    <TableHead className="font-semibold">Comprada em</TableHead>
+                    <TableHead className="font-semibold">Entrega prevista</TableHead>
+                    <TableHead className="font-semibold">Situação</TableHead>
+                    <TableHead className="font-semibold text-right">Valor</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {orders.map((o) => (
+                    <TableRow
+                      key={o.id}
+                      className="cursor-pointer hover:bg-gray-50"
+                      onClick={() => navigate(`/purchase-orders/edit/${o.id}`)}
+                    >
+                      <TableCell className="font-medium">{o.orderNumber}</TableCell>
+                      <TableCell>{o.supplierTradeName || o.supplierName || "-"}</TableCell>
+                      <TableCell>{formatDate(o.createdAt)}</TableCell>
+                      <TableCell>{o.expectedDeliveryDate ? formatDate(o.expectedDeliveryDate) : "—"}</TableCell>
+                      <TableCell>{orderStatusLabel[o.status] ?? o.status}</TableCell>
+                      <TableCell className="text-right">
+                        {parseFloat(o.totalValue || "0").toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          {orders.length === 0 && canBuy && !["entregue", "cancelada", "nao_autorizada"].includes(request.status) && (
+            <p className="text-sm text-gray-600">
+              Quando o comprador fechar a compra, clique em <strong>"Gerar ordem de compra"</strong>: o fornecedor, a previsão de
+              entrega e o status aparecem aqui sozinhos.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Main Content */}
       <Tabs defaultValue="items" className="space-y-4">
@@ -289,23 +370,36 @@ export default function PurchaseRequestDetails({ params }: any) {
                       key={entry.id}
                       className="border-l-4 border-blue-500 pl-4 py-2"
                     >
-                      <div className="flex justify-between items-start">
+                      <div className="flex justify-between items-start gap-4">
                         <div>
                           <p className="font-medium">
-                            {entry.oldStatus} → {entry.newStatus}
+                            {entry.oldStatus && entry.oldStatus !== entry.newStatus
+                              ? `${statusLabels[entry.oldStatus] ?? entry.oldStatus} → ${statusLabels[entry.newStatus] ?? entry.newStatus}`
+                              : entry.oldStatus === entry.newStatus
+                                ? "Atualização da compra"
+                                : statusLabels[entry.newStatus] ?? entry.newStatus}
                           </p>
                           {entry.observation && (
-                            <p className="text-sm text-gray-600 mt-1">
+                            <p className="text-sm text-gray-700 mt-1">
                               {entry.observation}
                             </p>
                           )}
+                          {entry.changedByName && (
+                            <p className="text-xs text-gray-500 mt-1">por {entry.changedByName}</p>
+                          )}
                         </div>
-                        <p className="text-sm text-gray-500">
-                          {formatDate(entry.changedAt)}
+                        <p className="text-sm text-gray-500 whitespace-nowrap">
+                          {formatDateTime(entry.changedAt)}
                         </p>
                       </div>
                     </div>
                   ))}
+                  <div className="border-l-4 border-gray-300 pl-4 py-2">
+                    <div className="flex justify-between items-start gap-4">
+                      <p className="font-medium">Solicitação criada</p>
+                      <p className="text-sm text-gray-500 whitespace-nowrap">{formatDateTime(request.createdAt)}</p>
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <p className="text-gray-600 text-center py-8">
@@ -435,12 +529,9 @@ export default function PurchaseRequestDetails({ params }: any) {
                       <SelectValue placeholder="Selecione novo status" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="mercado_livre">Mercado Livre</SelectItem>
-                      <SelectItem value="em_negociacao">Em Negociação</SelectItem>
-                      <SelectItem value="aguardando_entrega">Aguardando Entrega</SelectItem>
-                      <SelectItem value="aguardando_aprovacao">Aguardando Aprovação</SelectItem>
-                      <SelectItem value="finalizado">Finalizado</SelectItem>
-                      <SelectItem value="aguardando_detalhes">Aguardando Detalhes do Pedido</SelectItem>
+                      {REQUEST_STATUSES.map((st) => (
+                        <SelectItem key={st} value={st}>{REQUEST_STATUS_LABEL[st]}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                   <Button

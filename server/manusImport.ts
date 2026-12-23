@@ -15,6 +15,7 @@ import { getTableConfig, MySqlTable } from "drizzle-orm/mysql-core";
 import * as schema from "../drizzle/schema";
 import { getDb } from "./db";
 import { hashPassword } from "./_core/password";
+import { LEGACY_REQUEST_STATUS } from "../shared/purchaseRequestStatus";
 
 type Row = Record<string, any>;
 type Backup = { formatVersion?: number; generatedAt?: string; tables: Record<string, Row[]> };
@@ -397,6 +398,13 @@ export async function importManusBackup(raw: string, importedBy: number, dbOverr
             row.status = "entregue";
           }
           if (row.status === "entregue") row.stock_applied_at = src.updatedAt ?? src.createdAt ?? null;
+        }
+        if (table === "purchase_requests" && LEGACY_REQUEST_STATUS[row.status]) {
+          row.status = LEGACY_REQUEST_STATUS[row.status];
+        }
+        if (table === "purchase_request_history") {
+          if (LEGACY_REQUEST_STATUS[row.old_status]) row.old_status = LEGACY_REQUEST_STATUS[row.old_status];
+          if (LEGACY_REQUEST_STATUS[row.new_status]) row.new_status = LEGACY_REQUEST_STATUS[row.new_status];
         }
         if (table === "purchase_order_items") {
           row.stock_movement_id = null; // ordens antigas: estoque já está nas movimentações
