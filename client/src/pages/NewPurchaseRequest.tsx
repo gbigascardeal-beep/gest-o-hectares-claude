@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { ACCEPTED_ATTACHMENTS, MAX_ATTACHMENT_MB, fileMime, fileToBase64, formatBytes, validateAttachment } from "@/lib/fileUpload";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +43,14 @@ interface RequestItem {
   suggestedSupplier?: string;
   estimatedValue: number;
   itemObservation?: string;
+  referenceLink?: string;
 }
+
+const normalizeLink = (value?: string) => {
+  const v = (value || "").trim();
+  if (!v) return "";
+  return /^https?:\/\//i.test(v) ? v : `https://${v}`;
+};
 
 export default function NewPurchaseRequest() {
   const [, navigate] = useLocation();
@@ -55,6 +63,8 @@ export default function NewPurchaseRequest() {
   });
 
   const [items, setItems] = useState<RequestItem[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const uploadAttachment = trpc.purchaseRequests.uploadAttachment.useMutation();
   const [currentItem, setCurrentItem] = useState<RequestItem>({
     productCode: "",
     description: "",
@@ -113,6 +123,7 @@ export default function NewPurchaseRequest() {
 
     const newItem: RequestItem = {
       ...currentItem,
+      referenceLink: normalizeLink(currentItem.referenceLink),
       id: Math.random().toString(36).substr(2, 9),
     };
 
@@ -154,7 +165,7 @@ export default function NewPurchaseRequest() {
 
     try {
       // Create request with items in a single call
-      await createRequest.mutateAsync({
+      const created: any = await createRequest.mutateAsync({
         sector: formData.sector,
         costCenterId: parseInt(formData.costCenterId),
         priority: formData.priority,
@@ -168,11 +179,31 @@ export default function NewPurchaseRequest() {
           desiredBrand: item.desiredBrand || undefined,
           suggestedSupplier: item.suggestedSupplier || undefined,
           itemObservation: item.itemObservation || undefined,
+          referenceLink: item.referenceLink || undefined,
         })),
       });
 
-      toast.success("Solicitação criada com sucesso!");
-      navigate("/purchase-requests");
+      let failed = 0;
+      if (created?.id && pendingFiles.length) {
+        for (const f of pendingFiles) {
+          try {
+            await uploadAttachment.mutateAsync({
+              requestId: created.id,
+              fileName: f.name,
+              mimeType: fileMime(f),
+              base64: await fileToBase64(f),
+            });
+          } catch {
+            failed++;
+          }
+        }
+      }
+      if (failed) {
+        toast.warning(`Solicitação criada, mas ${failed} anexo(s) não foram enviados. Tente de novo na aba Anexos.`);
+      } else {
+        toast.success("Solicitação criada com sucesso!");
+      }
+      navigate(created?.id ? `/purchase-requests/${created.id}` : "/purchase-requests");
     } catch (error) {
       console.error("[PurchaseRequest] Error:", error);
       toast.error("Erro ao criar solicitação: " + (error as any)?.message);
@@ -405,6 +436,18 @@ export default function NewPurchaseRequest() {
                     placeholder="Notas especiais"
                   />
                 </div>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="block text-sm font-medium mb-2">
+                    Link de referência
+                  </label>
+                  <Input
+                    name="referenceLink"
+                    type="url"
+                    value={currentItem.referenceLink || ""}
+                    onChange={handleItemChange}
+                    placeholder="Cole aqui o link do produto (ex.: https://www.loja.com.br/produto)"
+                  />
+                </div>
               </div>
 
               <Button
@@ -414,6 +457,52 @@ export default function NewPurchaseRequest() {
                 <Plus className="h-4 w-4" />
                 Adicionar Item
               </Button>
+            </CardContent>
+          </Card>
+
+          {/* Anexos */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Anexos (opcional)</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <label className="block border-2 border-dashed border-gray-300 rounded-lg p-5 text-center hover:bg-gray-50 cursor-pointer">
+                <input
+                  type="file"
+                  multiple
+                  accept={ACCEPTED_ATTACHMENTS}
+                  className="hidden"
+                  onChange={(e) => {
+                    const chosen = Array.from(e.target.files ?? []);
+                    const ok: File[] = [];
+                    for (const f of chosen) {
+                      const problem = validateAttachment(f);
+                      if (problem) toast.error(problem);
+                      else ok.push(f);
+                    }
+                    setPendingFiles((prev) => [...prev, ...ok]);
+                    e.target.value = "";
+                  }}
+                />
+                <p className="font-medium">Clique para escolher PDF ou fotos do produto</p>
+                <p className="text-sm text-gray-600">Até {MAX_ATTACHMENT_MB} MB cada. Eles são enviados quando você criar a solicitação.</p>
+              </label>
+              {pendingFiles.length > 0 && (
+                <ul className="divide-y rounded-md border">
+                  {pendingFiles.map((f, idx) => (
+                    <li key={idx} className="flex items-center justify-between p-2 text-sm">
+                      <span className="truncate">{f.name} <span className="text-gray-500">({formatBytes(f.size)})</span></span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="h-4 w-4 text-red-600" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </CardContent>
           </Card>
 
@@ -448,6 +537,16 @@ export default function NewPurchaseRequest() {
                         <TableRow key={item.id} className="hover:bg-gray-50">
                           <TableCell className="font-medium">
                             {item.description}
+                            {item.referenceLink && (
+                              <a
+                                href={item.referenceLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block text-sm font-normal text-blue-700 underline"
+                              >
+                                Abrir link de referência
+                              </a>
+                            )}
                           </TableCell>
                           <TableCell className="text-right">{item.quantity}</TableCell>
                           <TableCell className="text-right">

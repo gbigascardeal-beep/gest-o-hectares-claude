@@ -24,6 +24,7 @@ import { useLocation } from "wouter";
 import { ArrowLeft, Send, Download, FileUp, Trash2, ShoppingCart, Truck, CalendarDays } from "lucide-react";
 import { REQUEST_STATUSES, REQUEST_STATUS_LABEL, REQUEST_STATUS_COLOR } from "@shared/purchaseRequestStatus";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { RequestAttachments } from "@/components/RequestAttachments";
 import { can } from "@shared/roles";
 import { toast } from "sonner";
 import { useState, useEffect, useRef } from "react";
@@ -282,7 +283,9 @@ export default function PurchaseRequestDetails({ params }: any) {
           <TabsTrigger value="items">Itens</TabsTrigger>
           <TabsTrigger value="history">Histórico</TabsTrigger>
           <TabsTrigger value="comments">Comentários</TabsTrigger>
-          <TabsTrigger value="attachments">Anexos</TabsTrigger>
+          <TabsTrigger value="attachments">
+            Anexos{(request as any).attachments?.length ? ` (${(request as any).attachments.length})` : ""}
+          </TabsTrigger>
           <TabsTrigger value="details">Detalhes</TabsTrigger>
         </TabsList>
 
@@ -325,8 +328,18 @@ export default function PurchaseRequestDetails({ params }: any) {
                               )}
                               {item.suggestedSupplier && (
                                 <p className="text-sm text-gray-600">
-                                  Fornecedor: {item.suggestedSupplier}
+                                  Fornecedor sugerido: {item.suggestedSupplier}
                                 </p>
+                              )}
+                              {item.referenceLink && (
+                                <a
+                                  href={item.referenceLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sm text-blue-700 underline"
+                                >
+                                  Abrir link de referência
+                                </a>
                               )}
                             </div>
                           </TableCell>
@@ -468,12 +481,7 @@ export default function PurchaseRequestDetails({ params }: any) {
               <CardTitle>Anexos</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center">
-                <FileUp className="h-8 w-8 text-gray-400 mx-auto mb-2" />
-                <p className="text-gray-600">Arraste arquivos aqui ou clique para selecionar</p>
-                <p className="text-sm text-gray-500 mt-1">Máximo 10MB por arquivo</p>
-              </div>
-              <p className="text-sm text-gray-600 text-center">Funcionalidade de upload em desenvolvimento</p>
+              <RequestAttachments requestId={request.id} canEdit={!!user && user.role !== "user"} />
             </CardContent>
           </Card>
         </TabsContent>

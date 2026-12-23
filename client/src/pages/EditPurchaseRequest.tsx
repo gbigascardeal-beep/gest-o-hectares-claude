@@ -42,7 +42,14 @@ interface RequestItem {
   suggestedSupplier?: string;
   estimatedValue: number;
   itemObservation?: string;
+  referenceLink?: string;
 }
+
+const normalizeLink = (value?: string) => {
+  const v = (value || "").trim();
+  if (!v) return "";
+  return /^https?:\/\//i.test(v) ? v : `https://${v}`;
+};
 
 export default function EditPurchaseRequest({ params }: any) {
   const id = params?.id;
@@ -71,6 +78,8 @@ export default function EditPurchaseRequest({ params }: any) {
   );
 
   const { data: costCenters = [] } = trpc.costCenters.list.useQuery();
+  const utils = trpc.useUtils();
+  const updateRequest = trpc.purchaseRequests.update.useMutation();
 
   useEffect(() => {
     if (request) {
@@ -93,6 +102,7 @@ export default function EditPurchaseRequest({ params }: any) {
             suggestedSupplier: item.suggestedSupplier,
             estimatedValue: parseFloat(item.estimatedValue),
             itemObservation: item.itemObservation,
+            referenceLink: item.referenceLink || "",
           }))
         );
       }
@@ -135,6 +145,7 @@ export default function EditPurchaseRequest({ params }: any) {
 
     const newItem: RequestItem = {
       ...currentItem,
+      referenceLink: normalizeLink(currentItem.referenceLink),
       id: Math.random().toString(36).substr(2, 9),
     };
 
@@ -169,12 +180,30 @@ export default function EditPurchaseRequest({ params }: any) {
     setIsSubmitting(true);
 
     try {
-      // Update request data (simplified - in real app would need proper update mutation)
+      await updateRequest.mutateAsync({
+        id: parseInt(id),
+        sector: formData.sector,
+        costCenterId: Number((request as any)?.costCenterId),
+        priority: formData.priority,
+        desiredDate: formData.desiredDate || undefined,
+        observations: formData.observations,
+        items: items.map((item) => ({
+          description: item.description,
+          quantity: Math.max(1, Math.round(item.quantity)),
+          unit: item.unit,
+          estimatedValue: item.estimatedValue,
+          desiredBrand: item.desiredBrand || undefined,
+          suggestedSupplier: item.suggestedSupplier || undefined,
+          itemObservation: item.itemObservation || undefined,
+          referenceLink: item.referenceLink || undefined,
+        })),
+      });
+      await utils.purchaseRequests.invalidate();
       toast.success("Solicitação atualizada com sucesso!");
-      navigate("/purchase-requests");
-    } catch (error) {
+      navigate(`/purchase-requests/${id}`);
+    } catch (error: any) {
       console.error("Error updating request:", error);
-      toast.error("Erro ao atualizar solicitação");
+      toast.error(error?.message || "Erro ao atualizar solicitação");
     } finally {
       setIsSubmitting(false);
     }
@@ -388,6 +417,18 @@ export default function EditPurchaseRequest({ params }: any) {
                     placeholder="Notas especiais"
                   />
                 </div>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="block text-sm font-medium mb-2">
+                    Link de referência
+                  </label>
+                  <Input
+                    name="referenceLink"
+                    type="url"
+                    value={currentItem.referenceLink || ""}
+                    onChange={handleItemChange}
+                    placeholder="Cole aqui o link do produto (ex.: https://www.loja.com.br/produto)"
+                  />
+                </div>
               </div>
 
               <Button
@@ -432,6 +473,16 @@ export default function EditPurchaseRequest({ params }: any) {
                           <TableCell>
                             <div>
                               <p className="font-medium">{item.description}</p>
+                              {item.referenceLink && (
+                                <a
+                                  href={item.referenceLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sm text-blue-700 underline"
+                                >
+                                  Abrir link de referência
+                                </a>
+                              )}
                               {item.desiredBrand && (
                                 <p className="text-sm text-gray-600">
                                   Marca: {item.desiredBrand}

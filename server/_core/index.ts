@@ -8,6 +8,8 @@ import { runMigrations } from "./migrate";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { sdk } from "./sdk";
+import { getStoredFile } from "../db";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -38,6 +40,36 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Arquivos guardados no banco (anexos): só para quem está logado
+  app.get("/api/files/:id", async (req, res) => {
+    try {
+      await sdk.authenticateRequest(req);
+    } catch {
+      res.status(401).send("Faça login para ver este arquivo.");
+      return;
+    }
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).send("Arquivo inválido");
+      return;
+    }
+    const file = await getStoredFile(id);
+    if (!file) {
+      res.status(404).send("Arquivo não encontrado");
+      return;
+    }
+    const safeName = file.fileName.replace(/[^\w.\- ()À-ÿ]/g, "_");
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader("Content-Length", String(file.size));
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.setHeader(
+      "Content-Disposition",
+      `${req.query.download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(safeName)}`
+    );
+    res.end(file.data);
+  });
+
   // tRPC API
   app.use(
     "/api/trpc",
