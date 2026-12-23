@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FileUp, KeyRound, Plus, Trash2 } from "lucide-react";
+import { FileUp, KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { ImportUsersDialog } from "@/components/ImportUsersDialog";
 import { DeleteUserDialog } from "@/components/DeleteUserDialog";
 import { toast } from "sonner";
@@ -28,6 +28,8 @@ export default function Users() {
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "user" as Role });
   const [resetTarget, setResetTarget] = useState<{ id: number; name: string } | null>(null);
   const [newPassword, setNewPassword] = useState("");
+  const [renameTarget, setRenameTarget] = useState<{ id: number; name: string } | null>(null);
+  const [newName, setNewName] = useState("");
 
   const refresh = () => utils.users.list.invalidate();
   const onError = (error: { message: string }) => toast.error(error.message);
@@ -42,6 +44,15 @@ export default function Users() {
     onError,
   });
   const updateUser = trpc.users.update.useMutation({ onSuccess: refresh, onError });
+  const renameUser = trpc.users.update.useMutation({
+    onSuccess: () => {
+      toast.success("Nome alterado!");
+      setRenameTarget(null);
+      setNewName("");
+      refresh();
+    },
+    onError,
+  });
   const resetPassword = trpc.users.resetPassword.useMutation({
     onSuccess: () => {
       toast.success("Senha redefinida!");
@@ -107,7 +118,22 @@ export default function Users() {
                 return (
                   <TableRow key={u.id}>
                     <TableCell className="font-medium">
-                      {u.name} {isMe && <Badge variant="secondary" className="ml-2">você</Badge>}
+                      <div className="flex items-center gap-1">
+                        <span>{u.name}</span>
+                        {isMe && <Badge variant="secondary" className="ml-1">você</Badge>}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Editar nome"
+                          onClick={() => {
+                            setRenameTarget({ id: u.id, name: u.name ?? "" });
+                            setNewName(u.name ?? "");
+                          }}
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </Button>
+                      </div>
                     </TableCell>
                     <TableCell>{u.email}</TableCell>
                     <TableCell>
@@ -191,6 +217,42 @@ export default function Users() {
             <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancelar</Button>
             <Button disabled={createUser.isPending} onClick={() => createUser.mutate(form)}>Criar usuário</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!renameTarget} onOpenChange={(open) => !open && setRenameTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Editar nome</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = newName.trim();
+              if (name.length < 2) {
+                toast.error("O nome precisa ter pelo menos 2 letras");
+                return;
+              }
+              if (renameTarget) renameUser.mutate({ id: renameTarget.id, name });
+            }}
+          >
+            <div className="space-y-2">
+              <Label>Nome</Label>
+              <Input value={newName} autoFocus onChange={(e) => setNewName(e.target.value)} />
+              <p className="text-xs text-muted-foreground">
+                O e-mail e a senha não mudam. O novo nome aparece em todo o sistema, inclusive no histórico.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRenameTarget(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={renameUser.isPending}>
+                {renameUser.isPending ? "Salvando..." : "Salvar nome"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
