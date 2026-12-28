@@ -716,3 +716,15 @@ export const storedFiles = mysqlTable("stored_files", {
   uploadedBy: int("uploaded_by"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
+
+/**
+ * Marcação manual "já comprado" no relatório de Sugestões de Compra.
+ * Some sozinha quando o estoque do produto volta acima do mínimo.
+ */
+export const purchaseSuggestionMarks = mysqlTable("purchase_suggestion_marks", {
+  id: int("id").autoincrement().primaryKey(),
+  productId: int("product_id").notNull().unique(),
+  note: varchar("note", { length: 255 }),
+  markedBy: int("marked_by").notNull(),
+  markedAt: timestamp("marked_at").defaultNow().notNull(),
+});

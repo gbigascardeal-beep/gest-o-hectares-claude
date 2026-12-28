@@ -13,7 +13,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Download, AlertTriangle, Package, TrendingDown, BarChart3, Mail, Calendar, Filter, Search, FileText } from "lucide-react";
+import { Download, AlertTriangle, Package, TrendingDown, BarChart3, Mail, Calendar, Filter, Search, FileText, ShoppingCart, CheckCircle2, X } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { can } from "@shared/roles";
 import { toast } from "sonner";
 import { downloadPdf, type PdfReport } from "@/lib/pdfReport";
 
@@ -233,6 +236,28 @@ export default function Reports() {
   const [suggestedSearch, setSuggestedSearch] = useState("");
   const [suggestedCostCenter, setSuggestedCostCenter] = useState("");
   const [suggestedSituation, setSuggestedSituation] = useState("");
+  const [suggestedPurchaseFilter, setSuggestedPurchaseFilter] = useState("");
+  const [markTarget, setMarkTarget] = useState<{ id: number; description: string } | null>(null);
+  const [markNote, setMarkNote] = useState("");
+  const { user } = useAuth();
+  const canMarkPurchased = can(user?.role, "manageOrders");
+  const utils = trpc.useUtils();
+  const markPurchased = trpc.reports.markSuggestionPurchased.useMutation({
+    onSuccess: () => {
+      toast.success("Marcado como comprado");
+      setMarkTarget(null);
+      setMarkNote("");
+      utils.reports.suggestedPurchases.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const unmarkPurchased = trpc.reports.unmarkSuggestionPurchased.useMutation({
+    onSuccess: () => {
+      toast.success("Marcação removida");
+      utils.reports.suggestedPurchases.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   // Data queries
   const { data: costCenters } = trpc.costCenters.list.useQuery();
@@ -253,11 +278,30 @@ export default function Reports() {
 
   // "Zerados" = estoque 0; "Abaixo do mínimo" = ainda tem saldo, mas está no mínimo ou abaixo
   const suggestedPurchases = useMemo(() => {
-    const list = suggestedData || [];
-    if (suggestedSituation === "zerados") return list.filter((p: any) => p.currentQuantity === 0);
-    if (suggestedSituation === "abaixo") return list.filter((p: any) => p.currentQuantity > 0);
+    let list: any[] = suggestedData || [];
+    if (suggestedSituation === "zerados") list = list.filter((p: any) => p.currentQuantity === 0);
+    if (suggestedSituation === "abaixo") list = list.filter((p: any) => p.currentQuantity > 0);
+    if (suggestedPurchaseFilter === "a_comprar") list = list.filter((p: any) => !p.purchase);
+    if (suggestedPurchaseFilter === "comprados") list = list.filter((p: any) => !!p.purchase);
     return list;
-  }, [suggestedData, suggestedSituation]);
+  }, [suggestedData, suggestedSituation, suggestedPurchaseFilter]);
+
+  const fmtDay = (iso?: string | null) => {
+    if (!iso) return "";
+    const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}` : "";
+  };
+  /** Texto curto da situação da compra (para CSV, PDF e e-mail). */
+  const purchaseText = (p: any) => {
+    if (!p.purchase) return "A comprar";
+    if (p.purchase.kind === "order") {
+      return p.purchase.orders
+        .map((o: any) => `${o.orderNumber}${o.expectedDeliveryDate ? ` (prev. ${fmtDay(o.expectedDeliveryDate)})` : ""}`)
+        .join(", ");
+    }
+    const m = p.purchase.manual;
+    return `Comprado${m?.note ? `: ${m.note}` : ""}`;
+  };
 
   const movementsInput = useMemo(() => ({
     startDate: new Date(startDate),
@@ -583,11 +627,14 @@ export default function Reports() {
           suggestedCostCenter && `Centro de Custo: ${costCenterName(suggestedCostCenter)}`,
           suggestedSituation === "zerados" && "Situação: Zerados",
           suggestedSituation === "abaixo" && "Situação: Abaixo do mínimo",
+          suggestedPurchaseFilter === "a_comprar" && "Compra: A comprar",
+          suggestedPurchaseFilter === "comprados" && "Compra: Já comprados",
         ]),
         summary: [
           { label: "Produtos em Falta", value: String(rows.length) },
           { label: "Total a Comprar", value: `${rows.reduce((a: number, p: any) => a + p.suggestedQuantity, 0)} un` },
           { label: "Urgentes (Zerados)", value: String(rows.filter((p: any) => p.currentQuantity === 0).length) },
+          { label: "Já comprados", value: String(rows.filter((p: any) => !!p.purchase).length) },
         ],
         columns: [
           { label: "Descrição", get: (r: any) => textCell(r.description), weight: 4 },
@@ -596,9 +643,10 @@ export default function Reports() {
           { label: "Mínimo", get: (r: any) => textCell(r.minStock), align: "right" },
           { label: "Máximo", get: (r: any) => textCell(r.maxStock), align: "right" },
           { label: "Comprar", get: (r: any) => textCell(r.suggestedQuantity), align: "right" },
+          { label: "Compra", get: (r: any) => textCell(purchaseText(r)), weight: 2.4 },
         ],
         rows,
-        rowFill: (r: any) => (r.currentQuantity === 0 ? [1, 0.9, 0.9] : [1, 0.97, 0.85]),
+        rowFill: (r: any) => (r.purchase ? [0.9, 0.97, 0.9] : r.currentQuantity === 0 ? [1, 0.9, 0.9] : [1, 0.97, 0.85]),
       },
       `sugestoes-compra-${today}`
     );
@@ -1646,20 +1694,21 @@ export default function Reports() {
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => {
-                    const summary = (suggestedPurchases || []).map((p: any) => `${p.description}: Atual ${p.currentQuantity}, Mín ${p.minStock}, Sugerir ${p.suggestedQuantity}`).join("\n");
+                    const summary = (suggestedPurchases || []).map((p: any) => `${p.description}: Atual ${p.currentQuantity}, Mín ${p.minStock}, Sugerir ${p.suggestedQuantity} — ${purchaseText(p)}`).join("\n");
                     handleSendEmail("Relatório - Sugestões de Compra", `${(suggestedPurchases || []).length} produtos precisam de reposição:\n\n${summary}`);
                   }}>
                     <Mail className="w-4 h-4 mr-1" /> Enviar
                   </Button>
                   <Button size="sm" onClick={() =>
                     exportCSVBrazilian(
-                      suggestedPurchases || [],
+                      (suggestedPurchases || []).map((p: any) => ({ ...p, purchaseStatus: purchaseText(p) })),
                       [
                         { key: "description", label: "Descrição" },
                         { key: "currentQuantity", label: "Estoque Atual" },
                         { key: "minStock", label: "Estoque Mínimo" },
                         { key: "maxStock", label: "Estoque Máximo" },
                         { key: "suggestedQuantity", label: "Quantidade Sugerida" },
+                        { key: "purchaseStatus", label: "Compra" },
                         { key: "classification", label: "Classificação" },
                       ],
                       `sugestoes-compra-${new Date().toISOString().split("T")[0]}`,
@@ -1679,7 +1728,7 @@ export default function Reports() {
             </CardHeader>
             <CardContent className="space-y-4">
               {/* Filters */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 p-3 bg-muted/30 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3 p-3 bg-muted/30 rounded-lg">
                 <div>
                   <Label className="text-xs">Buscar</Label>
                   <div className="relative">
@@ -1719,14 +1768,27 @@ export default function Reports() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div>
+                  <Label className="text-xs">Compra</Label>
+                  <Select value={suggestedPurchaseFilter || "all"} onValueChange={(v) => setSuggestedPurchaseFilter(v === "all" ? "" : v)}>
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="Todos" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Todos</SelectItem>
+                      <SelectItem value="a_comprar">A comprar</SelectItem>
+                      <SelectItem value="comprados">Já comprados</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="flex items-end">
-                  <Button variant="ghost" size="sm" onClick={() => { setSuggestedSearch(""); setSuggestedCostCenter(""); setSuggestedSituation(""); }}>
+                  <Button variant="ghost" size="sm" onClick={() => { setSuggestedSearch(""); setSuggestedCostCenter(""); setSuggestedSituation(""); setSuggestedPurchaseFilter(""); }}>
                     <Filter className="w-4 h-4 mr-1" /> Limpar
                   </Button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <SummaryCard title="Produtos em Falta" value={(suggestedPurchases || []).length} icon={AlertTriangle} color="red" />
                 <SummaryCard
                   title="Total a Comprar"
@@ -1739,6 +1801,12 @@ export default function Reports() {
                   value={(suggestedPurchases || []).filter((p: any) => p.currentQuantity === 0).length}
                   icon={TrendingDown}
                   color="red"
+                />
+                <SummaryCard
+                  title="Já comprados"
+                  value={(suggestedPurchases || []).filter((p: any) => !!p.purchase).length}
+                  icon={ShoppingCart}
+                  color="green"
                 />
               </div>
 
@@ -1753,11 +1821,12 @@ export default function Reports() {
                         <th className="text-right py-3 px-3 font-medium">Mínimo</th>
                         <th className="text-right py-3 px-3 font-medium">Máximo</th>
                         <th className="text-right py-3 px-3 font-medium">Comprar</th>
+                        <th className="text-left py-3 px-3 font-medium">Compra</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(suggestedPurchases || []).map((item: any, index: number) => (
-                        <tr key={index} className={`border-b hover:bg-muted/30 ${item.currentQuantity === 0 ? "bg-red-50" : "bg-yellow-50"}`}>
+                        <tr key={index} className={`border-b hover:bg-muted/30 ${item.purchase ? "bg-green-50" : item.currentQuantity === 0 ? "bg-red-50" : "bg-yellow-50"}`}>
                           <td className="py-2.5 px-3">{item.description}</td>
                           <td className="py-2.5 px-3 text-center">
                             <span className={`text-xs px-2 py-0.5 rounded ${item.classification === "estoque" ? "bg-blue-100 text-blue-700" : "bg-purple-100 text-purple-700"}`}>
@@ -1768,6 +1837,60 @@ export default function Reports() {
                           <td className="text-right py-2.5 px-3 text-muted-foreground">{item.minStock}</td>
                           <td className="text-right py-2.5 px-3 text-muted-foreground">{item.maxStock}</td>
                           <td className="text-right py-2.5 px-3 font-bold text-orange-600">{item.suggestedQuantity}</td>
+                          <td className="py-2.5 px-3 min-w-[220px]">
+                            {item.purchase?.kind === "order" ? (
+                              <div className="space-y-0.5">
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded bg-green-100 text-green-800">
+                                  <ShoppingCart className="w-3.5 h-3.5" /> Em compra
+                                </span>
+                                {item.purchase.orders.map((o: any) => (
+                                  <a key={o.id} href={`/purchase-orders/edit/${o.id}`} className="block text-xs text-blue-700 underline">
+                                    {o.orderNumber} · {o.quantity} un{o.supplier ? ` · ${o.supplier}` : ""}
+                                    {o.expectedDeliveryDate ? ` · prev. ${fmtDay(o.expectedDeliveryDate)}` : ""}
+                                  </a>
+                                ))}
+                              </div>
+                            ) : item.purchase?.kind === "manual" ? (
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded bg-green-100 text-green-800">
+                                    <CheckCircle2 className="w-3.5 h-3.5" /> Comprado
+                                  </span>
+                                  <p className="text-xs text-muted-foreground mt-0.5">
+                                    {item.purchase.manual?.markedByName ?? ""}
+                                    {item.purchase.manual?.markedAt ? ` em ${new Date(item.purchase.manual.markedAt).toLocaleDateString("pt-BR")}` : ""}
+                                    {item.purchase.manual?.note ? ` — ${item.purchase.manual.note}` : ""}
+                                  </p>
+                                </div>
+                                {canMarkPurchased && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7"
+                                    title="Desmarcar"
+                                    disabled={unmarkPurchased.isPending}
+                                    onClick={() => unmarkPurchased.mutate({ productId: item.id })}
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </Button>
+                                )}
+                              </div>
+                            ) : canMarkPurchased ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-8"
+                                onClick={() => {
+                                  setMarkTarget({ id: item.id, description: item.description });
+                                  setMarkNote("");
+                                }}
+                              >
+                                <CheckCircle2 className="w-4 h-4 mr-1" /> Marcar comprado
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">A comprar</span>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1783,6 +1906,40 @@ export default function Reports() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={!!markTarget} onOpenChange={(open) => !open && setMarkTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Marcar como comprado</DialogTitle>
+            <DialogDescription>{markTarget?.description}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label>Observação (opcional)</Label>
+            <Input
+              value={markNote}
+              maxLength={255}
+              autoFocus
+              onChange={(e) => setMarkNote(e.target.value)}
+              placeholder="Ex.: comprado na Elétrica Zan, chega dia 30"
+            />
+            <p className="text-xs text-muted-foreground">
+              A marcação sai sozinha quando o estoque for reposto e o item sair do relatório. Itens que já estão numa ordem de
+              compra em aberto aparecem como "Em compra" automaticamente.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMarkTarget(null)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={markPurchased.isPending}
+              onClick={() => markTarget && markPurchased.mutate({ productId: markTarget.id, note: markNote || undefined })}
+            >
+              {markPurchased.isPending ? "Salvando..." : "Marcar comprado"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Google Sheets notice */}
       <Card className="border-dashed">

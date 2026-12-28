@@ -943,9 +943,19 @@ export const appRouter = router({
         if (input?.classification) {
           filtered = filtered.filter((p) => p.classification === input.classification);
         }
-        return filtered
-          .filter((p) => p.currentQuantity <= p.minStock)
-          .map((p) => ({
+        const below = filtered.filter((p) => p.currentQuantity <= p.minStock);
+        // para limpar marcações antigas, considera todos os produtos abaixo do mínimo (sem filtros)
+        const allBelow = (await db.getProducts({}))
+          .filter((p) => p.classification === "estoque" && p.currentQuantity <= p.minStock)
+          .map((p) => p.id);
+        const { openOrders, marks } = await db.getPurchaseStatusForProducts(
+          below.map((p) => p.id),
+          allBelow
+        );
+        return below.map((p) => {
+          const orders = openOrders.get(p.id) ?? [];
+          const mark = marks.get(p.id);
+          return {
             id: p.id,
             description: p.description,
             currentQuantity: p.currentQuantity,
@@ -953,8 +963,32 @@ export const appRouter = router({
             maxStock: p.maxStock,
             classification: p.classification,
             suggestedQuantity: p.maxStock - p.currentQuantity,
-          }));
+            purchase: orders.length
+              ? {
+                  kind: "order" as const,
+                  orders: orders.map((o) => ({
+                    id: o.orderId,
+                    orderNumber: o.orderNumber,
+                    quantity: o.quantity,
+                    expectedDeliveryDate: o.expectedDeliveryDate,
+                    supplier: o.supplierTradeName || o.supplierName,
+                  })),
+                  manual: mark ?? null,
+                }
+              : mark
+                ? { kind: "manual" as const, orders: [], manual: mark }
+                : null,
+          };
+        });
       }),
+
+    markSuggestionPurchased: manageOrdersProcedure
+      .input(z.object({ productId: z.number().int().positive(), note: z.string().max(255).optional() }))
+      .mutation(async ({ input, ctx }) => db.markSuggestionPurchased(input.productId, ctx.user.id, input.note)),
+
+    unmarkSuggestionPurchased: manageOrdersProcedure
+      .input(z.object({ productId: z.number().int().positive() }))
+      .mutation(async ({ input }) => db.unmarkSuggestionPurchased(input.productId)),
 
     consumptionByProduct: protectedProcedure
       .input(

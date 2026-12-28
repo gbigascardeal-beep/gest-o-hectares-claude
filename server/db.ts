@@ -17,6 +17,7 @@ import {
   purchaseRequestHistory,
   purchaseRequestAttachments,
   storedFiles,
+  purchaseSuggestionMarks,
   purchaseRequestComments,
   exitRequests,
   exitRequestItems,
@@ -2817,4 +2818,78 @@ export async function transferUserActivityAndDelete(fromId: number, toId: number
     await tx.delete(users).where(eq(users.id, fromId));
   });
   return { moved };
+}
+
+
+// ============ SUGESTÕES DE COMPRA: "JÁ COMPRADO" ============
+/**
+ * Para cada produto, diz se já está sendo comprado:
+ * - automático: está numa ordem de compra em aberto (status "solicitado")
+ * - manual: alguém marcou "comprado" no relatório
+ * Marcações de produtos que já saíram do relatório (estoque reposto) são apagadas.
+ */
+export async function getPurchaseStatusForProducts(productIds: number[], stillBelowMin: number[]) {
+  const db = await getDb();
+  const empty = { openOrders: new Map<number, any[]>(), marks: new Map<number, any>() };
+  if (!db) return empty;
+
+  // limpa marcações de quem já foi reposto
+  const marksAll = await db.select().from(purchaseSuggestionMarks);
+  const below = new Set(stillBelowMin);
+  const stale = marksAll.filter((m) => !below.has(m.productId)).map((m) => m.id);
+  if (stale.length) await db.delete(purchaseSuggestionMarks).where(inArray(purchaseSuggestionMarks.id, stale));
+
+  if (!productIds.length) return empty;
+  const orderRows = await db
+    .select({
+      productId: purchaseOrderItems.productId,
+      quantity: purchaseOrderItems.quantity,
+      orderId: purchaseOrders.id,
+      orderNumber: purchaseOrders.orderNumber,
+      expectedDeliveryDate: purchaseOrders.expectedDeliveryDate,
+      createdAt: purchaseOrders.createdAt,
+      supplierName: suppliers.companyName,
+      supplierTradeName: suppliers.tradeName,
+    })
+    .from(purchaseOrderItems)
+    .innerJoin(purchaseOrders, eq(purchaseOrderItems.purchaseOrderId, purchaseOrders.id))
+    .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id))
+    .where(and(eq(purchaseOrders.status, "solicitado"), inArray(purchaseOrderItems.productId, productIds)));
+  const openOrders = new Map<number, any[]>();
+  for (const r of orderRows) {
+    if (r.productId == null) continue;
+    const list = openOrders.get(r.productId) ?? [];
+    list.push(r);
+    openOrders.set(r.productId, list);
+  }
+
+  const markRows = await db
+    .select({
+      productId: purchaseSuggestionMarks.productId,
+      note: purchaseSuggestionMarks.note,
+      markedAt: purchaseSuggestionMarks.markedAt,
+      markedByName: users.name,
+    })
+    .from(purchaseSuggestionMarks)
+    .leftJoin(users, eq(purchaseSuggestionMarks.markedBy, users.id))
+    .where(inArray(purchaseSuggestionMarks.productId, productIds));
+  const marks = new Map<number, any>(markRows.map((m) => [m.productId, m]));
+  return { openOrders, marks };
+}
+
+export async function markSuggestionPurchased(productId: number, userId: number, note?: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db
+    .insert(purchaseSuggestionMarks)
+    .values({ productId, markedBy: userId, note: note?.trim() || null })
+    .onDuplicateKeyUpdate({ set: { markedBy: userId, note: note?.trim() || null, markedAt: new Date() } });
+  return { success: true };
+}
+
+export async function unmarkSuggestionPurchased(productId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(purchaseSuggestionMarks).where(eq(purchaseSuggestionMarks.productId, productId));
+  return { success: true };
 }
