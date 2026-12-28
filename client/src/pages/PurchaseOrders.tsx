@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/dialog';
 import { Eye, Edit2, Trash2, Printer, Plus, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import { generatePurchaseOrderPrint } from '@/components/PurchaseOrderPrint';
+import { generatePurchaseOrderPrint, printWhenReady } from '@/components/PurchaseOrderPrint';
 
 export default function PurchaseOrders() {
   const { user } = useAuth();
@@ -152,7 +152,7 @@ export default function PurchaseOrders() {
     if (printWindow) {
       printWindow.document.write(html);
       printWindow.document.close();
-      printWindow.print();
+      printWhenReady(printWindow);
     }
   };
 

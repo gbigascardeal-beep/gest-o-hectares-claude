@@ -1,3 +1,4 @@
+import hectaresEmblem from "@/assets/hectares-emblem.png?inline";
 import React from 'react';
 
 interface OrderItem {
@@ -408,7 +409,7 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
         <!-- Header -->
         <div class="header">
           <div style="display: flex; gap: 15px; flex: 1;">
-            <div class="company-logo"><img src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663282117022/TvykGNFMVvGDkChn.png" alt="Logo Hectares" /></div>
+            <div class="company-logo"><img src="${hectaresEmblem}" alt="Logo Hectares" /></div>
             <div class="company-details">
               <div class="company-name">Associação Hectares</div>
               <div class="company-meta">
@@ -552,7 +553,7 @@ export function PurchaseOrderPrint({ order }: PurchaseOrderPrintProps) {
     if (printWindow) {
       printWindow.document.write(html);
       printWindow.document.close();
-      printWindow.print();
+      printWhenReady(printWindow);
     }
   };
 
@@ -563,4 +564,31 @@ export function PurchaseOrderPrint({ order }: PurchaseOrderPrintProps) {
       </button>
     </div>
   );
+}
+
+/** Só manda imprimir depois que as imagens (logo) terminarem de carregar. */
+export function printWhenReady(win: Window) {
+  let printed = false;
+  const go = () => {
+    if (printed) return;
+    printed = true;
+    win.focus();
+    win.print();
+  };
+  const images = Array.from(win.document.images);
+  const pending = images.filter((img) => !img.complete);
+  if (pending.length === 0) {
+    setTimeout(go, 50);
+    return;
+  }
+  let left = pending.length;
+  const done = () => {
+    left -= 1;
+    if (left <= 0) go();
+  };
+  pending.forEach((img) => {
+    img.addEventListener("load", done, { once: true });
+    img.addEventListener("error", done, { once: true });
+  });
+  setTimeout(go, 3000); // segurança: imprime mesmo assim depois de 3 segundos
 }
