@@ -61,8 +61,13 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
     }
   };
 
+  // Os valores podem vir do banco como texto ("1752.50"): converte antes de somar
+  const num = (v: unknown) => {
+    const n = typeof v === 'number' ? v : parseFloat(String(v ?? '0'));
+    return Number.isFinite(n) ? n : 0;
+  };
   // Calculate totals
-  const itemsTotal = (order.items || []).reduce((sum, item) => sum + item.subtotal, 0);
+  const itemsTotal = (order.items || []).reduce((sum, item) => sum + num(item.subtotal), 0);
   const totalValue = typeof order.totalValue === 'string' ? parseFloat(order.totalValue) : order.totalValue;
 
   // Generate payment installments
@@ -486,15 +491,15 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
                 <tr>
                   <td class="numeric">${index + 1}</td>
                   <td>${item.productName || 'N/A'}</td>
-                  <td class="numeric">UN</td>
-                  <td class="numeric">${item.quantity.toFixed(2)}</td>
+                  <td class="numeric">${(item as any).unit || 'UN'}</td>
+                  <td class="numeric">${num(item.quantity).toFixed(2)}</td>
                   <td class="numeric">${formatCurrency(item.unitValue)}</td>
                   <td class="numeric">${formatCurrency(item.subtotal)}</td>
                 </tr>
               `).join('')}
               <tr class="total-row">
                 <td colspan="3" style="text-align: right; font-weight: bold;">TOTAL DOS PRODUTOS</td>
-                <td class="numeric">${(order.items || []).reduce((sum, item) => sum + item.quantity, 0).toFixed(2)}</td>
+                <td class="numeric">${(order.items || []).reduce((sum, item) => sum + num(item.quantity), 0).toFixed(2)}</td>
                 <td></td>
                 <td class="numeric">${formatCurrency(itemsTotal)}</td>
               </tr>

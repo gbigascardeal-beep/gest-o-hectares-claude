@@ -1054,7 +1054,7 @@ export default function Reports() {
                 />
                 <SummaryCard
                   title="Valor Total"
-                  value={formatCurrencyBR((consumption || []).reduce((acc: number, c: any) => acc + c.totalValue, 0))}
+                  value={formatCurrencyBR((consumption || []).reduce((acc: number, c: any) => acc + (Number(c.totalValue) || 0), 0))}
                   icon={BarChart3}
                   color="purple"
                 />
@@ -1421,7 +1421,7 @@ export default function Reports() {
                 <SummaryCard title="Registros" value={(priceHistory || []).length} icon={BarChart3} color="blue" />
                 <SummaryCard
                   title="Valor Total"
-                  value={formatCurrencyBR((priceHistory || []).reduce((acc: number, p: any) => acc + p.totalValue, 0))}
+                  value={formatCurrencyBR((priceHistory || []).reduce((acc: number, p: any) => acc + (Number(p.totalValue) || 0), 0))}
                   icon={TrendingDown}
                   color="purple"
                 />
