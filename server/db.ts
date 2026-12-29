@@ -702,6 +702,7 @@ export async function getPurchaseOrders(filters?: {
         orderNumber: purchaseOrders.orderNumber,
         supplierId: purchaseOrders.supplierId,
         supplierName: suppliers.companyName,
+        supplierTradeName: suppliers.tradeName,
         supplierCNPJ: suppliers.cnpj,
         supplierEmail: suppliers.email,
         supplierPhone: suppliers.phone,

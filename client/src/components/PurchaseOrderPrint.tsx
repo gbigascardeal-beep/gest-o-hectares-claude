@@ -15,6 +15,7 @@ interface PurchaseOrderPrintProps {
     orderNumber: string;
     supplierId: number;
     supplierName: string;
+    supplierTradeName?: string | null;
     supplierCNPJ?: string;
     supplierEmail?: string;
     supplierPhone?: string;
@@ -34,6 +35,29 @@ interface PurchaseOrderPrintProps {
     items?: OrderItem[];
   };
 }
+
+/** "QUIMISUL" -> "Quimisul" (só quando o nome está todo em maiúsculas). */
+function niceName(name: string) {
+  const n = name.trim().replace(/\s+/g, ' ');
+  if (n !== n.toUpperCase()) return n;
+  const keepUpper = new Set(['LTDA', 'ME', 'EPP', 'SA', 'S/A', 'EIRELI', 'MEI']);
+  return n
+    .toLowerCase()
+    .split(' ')
+    .map((w) => (keepUpper.has(w.toUpperCase()) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
+/** Nome do arquivo ao salvar em PDF: "Ordem de Compra OC-2026-006 Quimisul". */
+export function purchaseOrderFileTitle(order: { orderNumber: string; supplierName?: string | null; supplierTradeName?: string | null }) {
+  const supplier = niceName(String(order.supplierTradeName || order.supplierName || '').trim());
+  const title = ['Ordem de Compra', order.orderNumber, supplier].filter(Boolean).join(' ');
+  // tira caracteres que não podem aparecer em nome de arquivo
+  return title.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150);
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order']) {
   const formatDate = (date: Date | string) => {
@@ -117,7 +141,7 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Ordem de Compra ${order.orderNumber}</title>
+      <title>${escapeHtml(purchaseOrderFileTitle(order))}</title>
       <style>
         * {
           margin: 0;
@@ -455,7 +479,7 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
             <div>
               <div class="supplier-field">
                 <span class="supplier-label">Nome fantasia:</span>
-                <span class="supplier-value">${order.supplierName || 'N/A'}</span>
+                <span class="supplier-value">${order.supplierTradeName || order.supplierName || 'N/A'}</span>
               </div>
               <div class="supplier-field">
                 <span class="supplier-label">Endereço:</span>
