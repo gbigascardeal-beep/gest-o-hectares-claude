@@ -1,5 +1,6 @@
 import hectaresEmblem from "@/assets/hectares-emblem.png?inline";
 import React from 'react';
+import { resolveOrderPayments, type OrderPayment } from "@shared/orderPayments";
 
 interface OrderItem {
   productId: number;
@@ -33,6 +34,7 @@ interface PurchaseOrderPrintProps {
     createdAt: Date | string;
     status: string;
     items?: OrderItem[];
+    payments?: OrderPayment[];
   };
 }
 
@@ -95,34 +97,16 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
   const itemsTotal = (order.items || []).reduce((sum, item) => sum + num(item.subtotal), 0);
   const totalValue = typeof order.totalValue === 'string' ? parseFloat(order.totalValue) : order.totalValue;
 
-  // Generate payment installments
+  // Vencimentos: os gravados na ordem (inclusive os importados do Manus)
   const generateInstallments = () => {
-    if (order.paymentMethod === 'a_vista') {
-      return [
-        {
-          dueDate: formatDate(order.createdAt),
-          value: totalValue,
-          method: 'À Vista',
-          observation: '-'
-        }
-      ];
-    } else {
-      const installments = order.installments || 1;
-      const installmentValue = totalValue / installments;
-      const createdDate = new Date(order.createdAt);
-      
-      return Array.from({ length: installments }, (_, index) => {
-        const dueDate = new Date(createdDate);
-        dueDate.setMonth(dueDate.getMonth() + index + 1);
-        
-        return {
-          dueDate: formatDate(dueDate),
-          value: installmentValue,
-          method: 'BOLETO BANCÁRIO - (OBRAS)',
-          observation: '-'
-        };
-      });
-    }
+    const payments: OrderPayment[] =
+      order.payments && order.payments.length > 0 ? order.payments : resolveOrderPayments(order as any);
+    return payments.map((p) => ({
+      dueDate: formatDate(p.dueDate + 'T12:00:00'),
+      value: p.value,
+      method: p.paymentMethod || (order.paymentMethod === 'a_vista' ? 'À Vista' : 'Parcelado'),
+      observation: '-',
+    }));
   };
 
   const installments = generateInstallments();

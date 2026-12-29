@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { resolveOrderPayments, type OrderPayment } from "@shared/orderPayments";
 import { calcOrderTotals, formatOrderNumber, itemTotal } from "@shared/orderTotals";
 import { eq, and, gte, lte, like, desc, asc, gt, sql, or, count, sum, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
@@ -718,6 +719,10 @@ export async function getPurchaseOrders(filters?: {
         paymentMethod: purchaseOrders.paymentMethod,
         installments: purchaseOrders.installments,
         observations: purchaseOrders.observations,
+        paymentDueDate: purchaseOrders.paymentDueDate,
+        paymentMethodDetail: purchaseOrders.paymentMethodDetail,
+        firstInstallmentDate: purchaseOrders.firstInstallmentDate,
+        installmentInterval: purchaseOrders.installmentInterval,
       })
       .from(purchaseOrders)
       .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id));
@@ -744,8 +749,14 @@ export async function getPurchaseOrders(filters?: {
           .leftJoin(products, eq(purchaseOrderItems.productId, products.id))
           .where(eq(purchaseOrderItems.purchaseOrderId, order.id));
 
+        const installmentRows = await db
+          .select()
+          .from(purchaseOrderInstallments)
+          .where(eq(purchaseOrderInstallments.purchaseOrderId, order.id));
+
         return {
           ...order,
+          payments: resolveOrderPayments(order, installmentRows),
           items: (items || []).map((item: any) => ({
             ...item,
             productName: item.productDescription || item.productName || "Produto sem nome",
@@ -771,7 +782,42 @@ export async function getPurchaseOrderById(id: number) {
     .where(eq(purchaseOrders.id, id))
     .limit(1);
 
-  return result.length > 0 ? result[0] : undefined;
+  if (result.length === 0) return undefined;
+  const installmentRows = await db
+    .select()
+    .from(purchaseOrderInstallments)
+    .where(eq(purchaseOrderInstallments.purchaseOrderId, id));
+  return { ...result[0], payments: resolveOrderPayments(result[0], installmentRows) };
+}
+
+/**
+ * Grava os vencimentos/parcelas da ordem (substitui os anteriores).
+ * Vale para ordens novas e para as importadas do Manus.
+ */
+export async function setPurchaseOrderPayments(purchaseOrderId: number, payments: OrderPayment[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  if (payments.length === 0) return;
+  await db.transaction(async (tx) => {
+    await tx.delete(purchaseOrderInstallments).where(eq(purchaseOrderInstallments.purchaseOrderId, purchaseOrderId));
+    await tx.insert(purchaseOrderInstallments).values(
+      payments.map((p, i) => ({
+        purchaseOrderId,
+        installmentNumber: i + 1,
+        dueDate: p.dueDate,
+        value: (Math.round(p.value * 100) / 100).toFixed(2),
+        paymentMethod: (p.paymentMethod || "").slice(0, 100),
+      }))
+    );
+    await tx
+      .update(purchaseOrders)
+      .set({
+        installments: payments.length,
+        paymentDueDate: payments[0].dueDate,
+        ...(payments[0].paymentMethod ? { paymentMethodDetail: payments[0].paymentMethod.slice(0, 255) } : {}),
+      })
+      .where(eq(purchaseOrders.id, purchaseOrderId));
+  });
 }
 
 export type PurchaseOrderStatus = "solicitado" | "entregue" | "cancelada";

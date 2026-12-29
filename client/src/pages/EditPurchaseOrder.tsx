@@ -3,7 +3,7 @@ import { SearchPicker, supplierOptions, costCenterOptions } from "@/components/S
 import { can } from "@shared/roles";
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLocation, useParams } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ import {
 import { ArrowLeft, Save, Loader, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { calcOrderTotals, formatBRL, itemTotal } from '@shared/orderTotals';
+import { PAYMENT_METHODS, rebalancePayments, regeneratePayments, type OrderPayment } from '@shared/orderPayments';
 
 type EditItem = {
   key: string;
@@ -55,6 +56,8 @@ export default function EditPurchaseOrder() {
   const [newStatus, setNewStatus] = useState('');
   const [items, setItems] = useState<EditItem[] | null>(null);
   const [adjustment, setAdjustment] = useState('0');
+  const [payments, setPayments] = useState<OrderPayment[] | null>(null);
+  const displayTotalRef = useRef(0);
 
   // Fetch order data
   const { data: order, isLoading: orderLoading } = trpc.purchaseOrders.getById.useQuery(
@@ -106,6 +109,7 @@ export default function EditPurchaseOrder() {
         installments: order.installments || 1,
         status: order.status || 'solicitado',
       });
+      setPayments(((order as any).payments as OrderPayment[] | undefined) ?? []);
       setIsLoading(false);
     }
   }, [order, formData]);
@@ -166,6 +170,17 @@ export default function EditPurchaseOrder() {
       ...formData,
       [field]: value,
     });
+    // trocar a forma de pagamento ou a quantidade de parcelas monta as parcelas de novo (as datas já informadas ficam)
+    if (field === 'paymentMethod' || field === 'installments') {
+      const type = (field === 'paymentMethod' ? value : formData.paymentMethod) as 'a_vista' | 'parcelado';
+      const count = parseInt(field === 'installments' ? value : formData.installments) || 1;
+      if (field === 'installments' && !(parseInt(value) >= 1)) return;
+      setPayments((cur) => regeneratePayments(cur ?? [], type, count, displayTotalRef.current));
+    }
+  };
+
+  const updatePayment = (index: number, patch: Partial<OrderPayment>) => {
+    setPayments((cur) => (cur ?? []).map((p, i) => (i === index ? { ...p, ...patch } : p)));
   };
 
   // Produtos só podem ser editados enquanto a ordem está "Solicitado" (depois de entregue já deu entrada no estoque)
@@ -174,6 +189,8 @@ export default function EditPurchaseOrder() {
   const adjustmentNumber = parseFloat(adjustment.replace(',', '.')) || 0;
   const editedTotal = Math.max(0, round2(totals.subtotal + adjustmentNumber));
   const displayTotal = canEditItems && items ? editedTotal : parseFloat(formData.totalValue || '0');
+  displayTotalRef.current = displayTotal;
+  const paymentsToSave = payments && payments.length > 0 ? rebalancePayments(payments, displayTotal) : null;
 
   const updateItem = (key: string, patch: Partial<EditItem>) =>
     setItems((prev) => (prev ? prev.map((it) => (it.key === key ? { ...it, ...patch } : it)) : prev));
@@ -211,6 +228,15 @@ export default function EditPurchaseOrder() {
         expectedDeliveryDate: formData.expectedDeliveryDate || null,
         paymentMethod: formData.paymentMethod,
         installments: parseInt(formData.installments),
+        ...(paymentsToSave
+          ? {
+              payments: paymentsToSave.map((p) => ({
+                dueDate: p.dueDate,
+                value: Math.round(p.value * 100) / 100,
+                paymentMethod: p.paymentMethod || '',
+              })),
+            }
+          : {}),
         ...(canEditItems && items
           ? {
               items: items.map((it) => {
@@ -416,6 +442,52 @@ export default function EditPurchaseOrder() {
                       min="1"
                       className="mt-1"
                     />
+                  </div>
+                )}
+
+                {payments && payments.length > 0 && (
+                  <div className="rounded-lg border border-gray-200 p-4 space-y-3">
+                    <div>
+                      <p className="text-base font-bold text-gray-900">Vencimento do pagamento</p>
+                      <p className="text-sm text-gray-600">
+                        Altere a data de vencimento {payments.length > 1 ? 'de cada parcela' : ''} e clique em Salvar.
+                      </p>
+                    </div>
+                    {(paymentsToSave ?? payments).map((p, index) => (
+                      <div key={index} className="grid grid-cols-1 sm:grid-cols-[90px_1fr_1.4fr_120px] gap-3 items-end">
+                        <div className="text-sm font-semibold text-gray-700 pb-2">
+                          {payments.length > 1 ? `Parcela ${index + 1}` : 'À vista'}
+                        </div>
+                        <div>
+                          <Label className="text-sm font-semibold">Vencimento</Label>
+                          <Input
+                            type="date"
+                            value={p.dueDate}
+                            onChange={(e) => e.target.value && updatePayment(index, { dueDate: e.target.value })}
+                            className="mt-1 h-11 text-base font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-sm font-semibold">Forma de pagamento</Label>
+                          <select
+                            value={p.paymentMethod}
+                            onChange={(e) => updatePayment(index, { paymentMethod: e.target.value })}
+                            className="mt-1 h-11 w-full px-3 border border-gray-300 rounded-md text-base bg-white"
+                          >
+                            <option value="">Não informada</option>
+                            {p.paymentMethod && !PAYMENT_METHODS.includes(p.paymentMethod) && (
+                              <option value={p.paymentMethod}>{p.paymentMethod}</option>
+                            )}
+                            {PAYMENT_METHODS.map((m) => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="text-right pb-2">
+                          <span className="text-base font-bold text-gray-900">{formatBRL(p.value)}</span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
 

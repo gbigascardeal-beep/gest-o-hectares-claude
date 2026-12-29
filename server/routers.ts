@@ -724,17 +724,11 @@ export const appRouter = router({
         }
 
         // Create installments if provided
-        if (input.installmentDetails && input.installmentDetails.length > 0) {
-          for (let i = 0; i < input.installmentDetails.length; i++) {
-            const inst = input.installmentDetails[i];
-            await db.createPurchaseOrderInstallment({
-              purchaseOrderId: orderId,
-              installmentNumber: i + 1,
-              dueDate: inst.dueDate,
-              value: inst.value.toString(),
-              paymentMethod: inst.paymentMethod,
-            });
-          }
+        const validInstallments = (input.installmentDetails ?? []).filter((inst) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(inst.dueDate)
+        );
+        if (validInstallments.length > 0) {
+          await db.setPurchaseOrderPayments(orderId, validInstallments);
         }
 
         if (input.purchaseRequestId) {
@@ -796,14 +790,29 @@ export const appRouter = router({
             )
             .optional(),
           adjustment: z.number().optional(), // frete + impostos - descontos gerais (R$)
+          // vencimentos do pagamento (uma linha por parcela; à vista = uma linha)
+          payments: z
+            .array(
+              z.object({
+                dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+                value: z.number().min(0),
+                paymentMethod: z.string().max(100).default(""),
+              })
+            )
+            .min(1)
+            .max(60)
+            .optional(),
         })
       )
       .mutation(async ({ input, ctx }) => {
-        const { id, items, adjustment, totalValue, ...data } = input;
+        const { id, items, adjustment, totalValue, payments, ...data } = input;
         const before = await db.getPurchaseOrderById(id);
         const result = items
           ? await db.updatePurchaseOrderWithItems(id, data, items, adjustment ?? 0)
           : await db.updatePurchaseOrder(id, { ...data, totalValue });
+        if (payments) {
+          await db.setPurchaseOrderPayments(id, payments);
+        }
         if (before) {
           await db.noteOrderChangeOnRequest(id, ctx.user.id, {
             supplierId: before.supplierId,
