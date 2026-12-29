@@ -10,6 +10,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Plus, Trash2, FileText, Package, Truck, Percent, CreditCard, ChevronRight, Check, ChevronsUpDown, ArrowLeft, Search, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { PAYMENT_METHODS } from "@shared/orderPayments";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { formatCnpj, onlyDigits } from "@shared/cnpj";
@@ -79,24 +80,7 @@ const INSTALLMENT_INTERVALS = [
   { value: "30", label: "30 dias" },
 ];
 
-const PAYMENT_METHODS = [
-  "Pix - Obras",
-  "Pix - Estoque",
-  "Pix - Manutenção",
-  "Pix - Jardinagem",
-  "Pix - Limpeza",
-  "Pix - Monitores / Eventos",
-  "Pix - Segurança",
-  "Pix - Administração / Gerencia",
-  "Boleto Bancario - Obras",
-  "Boleto Bancario - Estoque",
-  "Boleto Bancario - Manutenção",
-  "Boleto Bancario - Jardinagem",
-  "Boleto Bancario - Limpeza",
-  "Boleto Bancario - Monitores / Eventos",
-  "Boleto Bancario - Segurança",
-  "Boleto Bancario - Administração / Gerencia",
-];
+
 
 export default function NewPurchaseOrder() {
   const [, setLocation] = useLocation();
@@ -334,6 +318,18 @@ export default function NewPurchaseOrder() {
         observations: observations.trim() || undefined,
         purchaseRequestId: purchaseRequestId ? Number(purchaseRequestId) : undefined,
         expectedDeliveryDate: expectedDeliveryDate || undefined,
+        installmentDetails:
+          paymentData.type === "parcelado"
+            ? installments.map((inst) => ({
+                dueDate: inst.dueDate,
+                value: Math.round(inst.value * 100) / 100,
+                paymentMethod: inst.paymentMethod || "",
+              }))
+            : [{
+                dueDate: paymentData.dueDate,
+                value: Math.round(finalTotalValue * 100) / 100,
+                paymentMethod: paymentData.paymentMethod || "",
+              }],
         items: orderItems.map(item => {
           const quantity = parseFloat(item.quantity) || 0;
           const unitValue = parseFloat(item.unitValue) || 0;
