@@ -1,5 +1,6 @@
-import hectaresEmblem from "@/assets/hectares-emblem.png?inline";
+import hectaresEmblem from "@/assets/hectares-logo-print.png?inline";
 import React from 'react';
+import { formatQty } from "@shared/quantity";
 import { resolveOrderPayments, type OrderPayment } from "@shared/orderPayments";
 
 interface OrderItem {
@@ -163,8 +164,8 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
         }
         
         .company-logo {
-          width: 100px;
-          height: 100px;
+          width: 110px;
+          height: 110px;
           background-color: transparent;
           border-radius: 0;
           display: flex;
@@ -417,7 +418,7 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
         <!-- Header -->
         <div class="header">
           <div style="display: flex; gap: 15px; flex: 1;">
-            <div class="company-logo"><img src="${hectaresEmblem}" alt="Logo Hectares" /></div>
+            <div class="company-logo"><img src="${hectaresEmblem}" alt="Hectares Park &amp; Resort" /></div>
             <div class="company-details">
               <div class="company-name">Associação Hectares</div>
               <div class="company-meta">
@@ -501,14 +502,14 @@ export function generatePurchaseOrderPrint(order: PurchaseOrderPrintProps['order
                   <td class="numeric">${index + 1}</td>
                   <td>${item.productName || 'N/A'}</td>
                   <td class="numeric">${(item as any).unit || 'UN'}</td>
-                  <td class="numeric">${num(item.quantity).toFixed(2)}</td>
+                  <td class="numeric">${formatQty(num(item.quantity))}</td>
                   <td class="numeric">${formatCurrency(item.unitValue)}</td>
                   <td class="numeric">${formatCurrency(item.subtotal)}</td>
                 </tr>
               `).join('')}
               <tr class="total-row">
                 <td colspan="3" style="text-align: right; font-weight: bold;">TOTAL DOS PRODUTOS</td>
-                <td class="numeric">${(order.items || []).reduce((sum, item) => sum + num(item.quantity), 0).toFixed(2)}</td>
+                <td class="numeric">${formatQty((order.items || []).reduce((sum, item) => sum + num(item.quantity), 0))}</td>
                 <td></td>
                 <td class="numeric">${formatCurrency(itemsTotal)}</td>
               </tr>

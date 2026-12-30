@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { formatQty } from "@shared/quantity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -347,7 +348,7 @@ export default function PurchaseRequestDetails({ params }: any) {
                             </div>
                           </TableCell>
                           <TableCell className="text-right">
-                            {item.quantity} {item.unit}
+                            {formatQty(item.quantity)} {item.unit}
                           </TableCell>
                           <TableCell className="text-right">
                             R$ {parseFloat(item.estimatedValue).toFixed(2)}

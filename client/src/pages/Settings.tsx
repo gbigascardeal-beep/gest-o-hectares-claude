@@ -17,6 +17,7 @@ import {
 import { Plus, Edit2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ImportBackupCard } from "@/components/ImportBackupCard";
+import { ActivityLogCard, FullBackupCard } from "@/components/AdminDataCards";
 
 export default function Settings() {
   const { user } = useAuth();
@@ -197,6 +198,10 @@ export default function Settings() {
           )}
         </CardContent>
       </Card>
+
+      {user?.role === "admin" && <FullBackupCard />}
+
+      {user?.role === "admin" && <ActivityLogCard />}
 
       {user?.role === "admin" && <ImportBackupCard />}
 

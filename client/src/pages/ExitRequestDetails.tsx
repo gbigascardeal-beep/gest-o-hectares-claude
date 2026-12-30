@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatQty } from "@shared/quantity";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -210,8 +211,8 @@ export default function ExitRequestDetails() {
               {request.items?.map((item: any) => (
                 <TableRow key={item.id}>
                   <TableCell className="font-medium">{item.productDescription}</TableCell>
-                  <TableCell>{item.quantityRequested}</TableCell>
-                  <TableCell>{item.quantityDelivered}</TableCell>
+                  <TableCell>{formatQty(item.quantityRequested)}</TableCell>
+                  <TableCell>{formatQty(item.quantityDelivered)}</TableCell>
                   <TableCell>{item.productCurrentQuantity}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {item.itemObservation || "-"}

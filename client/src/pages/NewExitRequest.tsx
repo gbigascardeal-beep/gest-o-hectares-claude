@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { formatQty, parseQty } from "@shared/quantity";
 import { ProductPicker } from "@/components/ProductPicker";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,8 @@ export default function NewExitRequest() {
 
   // Current item being added
   const [selectedProductId, setSelectedProductId] = useState<string>("");
-  const [quantity, setQuantity] = useState<number>(1);
+  const [quantityText, setQuantityText] = useState("1");
+  const quantity = parseQty(quantityText) || 0;
   const [itemObservation, setItemObservation] = useState("");
 
   // Get products list (only estoque products)
@@ -85,7 +87,7 @@ export default function NewExitRequest() {
 
     // Check stock availability
     if (quantity > product.currentQuantity) {
-      alert(`Estoque insuficiente! Disponível: ${product.currentQuantity}`);
+      alert(`Estoque insuficiente! Disponível: ${formatQty(product.currentQuantity)}`);
       return;
     }
 
@@ -102,7 +104,7 @@ export default function NewExitRequest() {
 
     // Reset item form
     setSelectedProductId("");
-    setQuantity(1);
+    setQuantityText("1");
     setItemObservation("");
   };
 
@@ -251,9 +253,10 @@ export default function NewExitRequest() {
                 <Label className="text-xs">Quantidade *</Label>
                 <Input
                   type="number"
-                  min={1}
-                  value={quantity}
-                  onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
+                  min="0"
+                  step="any"
+                  value={quantityText}
+                  onChange={(e) => setQuantityText(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
@@ -287,7 +290,7 @@ export default function NewExitRequest() {
                   <TableRow key={index}>
                     <TableCell className="font-medium">{item.productDescription}</TableCell>
                     <TableCell>{item.currentStock}</TableCell>
-                    <TableCell>{item.quantityRequested}</TableCell>
+                    <TableCell>{formatQty(item.quantityRequested)}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {item.itemObservation || "-"}
                     </TableCell>
@@ -317,7 +320,7 @@ export default function NewExitRequest() {
           {items.length > 0 && (
             <div className="border-t pt-3 flex justify-between items-center">
               <span className="text-sm text-muted-foreground">
-                {items.length} item(ns) | Total: {items.reduce((acc, i) => acc + i.quantityRequested, 0)} unidade(s)
+                {items.length} item(ns) | Total: {formatQty(items.reduce((acc, i) => acc + i.quantityRequested, 0))} unidade(s)
               </span>
             </div>
           )}

@@ -406,10 +406,15 @@ export async function getStockMovements(filters?: {
 const movementEffect = (type: "entrada" | "saida", quantity: number) =>
   type === "entrada" ? quantity : -quantity;
 
+/** Arredonda quantidades a 4 casas (evita sobras como 0,30000000000000004). */
+const q4 = (n: number) => Math.round((Number(n) || 0) * 10000) / 10000;
+
+const fmtQty = (n: number) => q4(n).toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+
 function insufficientStock(current: number, needed: number) {
   return new TRPCError({
     code: "BAD_REQUEST",
-    message: `Estoque insuficiente: saldo atual ${current}, necessário ${needed}.`,
+    message: `Estoque insuficiente: saldo atual ${fmtQty(current)}, necessário ${fmtQty(needed)}.`,
   });
 }
 
@@ -431,7 +436,7 @@ export async function applyStockMovement(data: {
     const [product] = await tx.select().from(products).where(eq(products.id, data.productId)).for("update");
     if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Produto não encontrado" });
 
-    const newQuantity = product.currentQuantity + movementEffect(data.type, data.quantity);
+    const newQuantity = q4(product.currentQuantity + movementEffect(data.type, data.quantity));
     if (newQuantity < 0) throw insufficientStock(product.currentQuantity, data.quantity);
 
     await tx.insert(stockMovements).values({
@@ -464,10 +469,11 @@ export async function updateStockMovementSafe(
     if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Produto não encontrado" });
 
     const newMovementQty = data.quantity ?? movement.quantity;
-    const newBalance =
+    const newBalance = q4(
       product.currentQuantity -
-      movementEffect(movement.type, movement.quantity) +
-      movementEffect(movement.type, newMovementQty);
+        movementEffect(movement.type, movement.quantity) +
+        movementEffect(movement.type, newMovementQty)
+    );
     if (newBalance < 0) {
       throw new TRPCError({
         code: "BAD_REQUEST",
@@ -500,7 +506,7 @@ export async function deleteStockMovementSafe(id: number) {
     const [product] = await tx.select().from(products).where(eq(products.id, movement.productId)).for("update");
 
     if (product) {
-      const newBalance = product.currentQuantity - movementEffect(movement.type, movement.quantity);
+      const newBalance = q4(product.currentQuantity - movementEffect(movement.type, movement.quantity));
       if (newBalance < 0) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -918,7 +924,7 @@ export async function changePurchaseOrderStatus(id: number, newStatus: PurchaseO
           .$returningId();
         await tx
           .update(products)
-          .set({ currentQuantity: product.currentQuantity + item.quantity })
+          .set({ currentQuantity: q4(product.currentQuantity + item.quantity) })
           .where(eq(products.id, product.id));
         await tx.update(purchaseOrderItems).set({ stockMovementId: movement.id }).where(eq(purchaseOrderItems.id, item.id));
         entriesApplied += 1;
@@ -931,7 +937,7 @@ export async function changePurchaseOrderStatus(id: number, newStatus: PurchaseO
         if (movement) {
           const [product] = await tx.select().from(products).where(eq(products.id, movement.productId)).for("update");
           if (product) {
-            const newBalance = product.currentQuantity - movement.quantity;
+            const newBalance = q4(product.currentQuantity - movement.quantity);
             if (newBalance < 0) {
               throw new TRPCError({
                 code: "BAD_REQUEST",
@@ -2202,7 +2208,7 @@ export async function markExitRequestItemAsDelivered(
 
     const [product] = await tx.select().from(products).where(eq(products.id, item.productId)).for("update");
     if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Produto não encontrado" });
-    if (product.currentQuantity < qty) throw insufficientStock(product.currentQuantity, qty);
+    if (q4(product.currentQuantity) < q4(qty)) throw insufficientStock(product.currentQuantity, qty);
 
     await tx
       .update(exitRequestItems)
@@ -2219,7 +2225,7 @@ export async function markExitRequestItemAsDelivered(
     });
     await tx
       .update(products)
-      .set({ currentQuantity: product.currentQuantity - qty })
+      .set({ currentQuantity: q4(product.currentQuantity - qty) })
       .where(eq(products.id, item.productId));
 
     const allItems = await tx.select().from(exitRequestItems).where(eq(exitRequestItems.requestId, item.requestId));

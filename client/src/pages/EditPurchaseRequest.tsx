@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { formatQty } from "@shared/quantity";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -189,7 +190,7 @@ export default function EditPurchaseRequest({ params }: any) {
         observations: formData.observations,
         items: items.map((item) => ({
           description: item.description,
-          quantity: Math.max(1, Math.round(item.quantity)),
+          quantity: Math.round(Number(item.quantity) * 10000) / 10000,
           unit: item.unit,
           estimatedValue: item.estimatedValue,
           desiredBrand: item.desiredBrand || undefined,
@@ -334,7 +335,7 @@ export default function EditPurchaseRequest({ params }: any) {
                     Quantidade *
                   </label>
                   <Input
-                    type="number"
+                    type="number" step="any"
                     name="quantity"
                     value={currentItem.quantity}
                     onChange={handleItemChange}
@@ -491,7 +492,7 @@ export default function EditPurchaseRequest({ params }: any) {
                             </div>
                           </TableCell>
                           <TableCell className="text-right">
-                            {item.quantity} {item.unit}
+                            {formatQty(item.quantity)} {item.unit}
                           </TableCell>
                           <TableCell className="text-right">
                             R$ {item.estimatedValue.toFixed(2)}

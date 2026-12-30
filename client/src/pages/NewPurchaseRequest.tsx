@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { formatQty } from "@shared/quantity";
 import { ACCEPTED_ATTACHMENTS, MAX_ATTACHMENT_MB, fileMime, fileToBase64, formatBytes, validateAttachment } from "@/lib/fileUpload";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -353,7 +354,7 @@ export default function NewPurchaseRequest() {
                     Quantidade *
                   </label>
                   <Input
-                    type="number"
+                    type="number" step="any"
                     name="quantity"
                     value={currentItem.quantity}
                     onChange={handleItemChange}
@@ -548,7 +549,7 @@ export default function NewPurchaseRequest() {
                               </a>
                             )}
                           </TableCell>
-                          <TableCell className="text-right">{item.quantity}</TableCell>
+                          <TableCell className="text-right">{formatQty(item.quantity)}</TableCell>
                           <TableCell className="text-right">
                             R$ {item.estimatedValue.toFixed(2)}
                           </TableCell>

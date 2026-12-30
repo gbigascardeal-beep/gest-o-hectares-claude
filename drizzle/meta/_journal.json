@@ -204,6 +204,13 @@
       "when": 1798450000000,
       "tag": "0028_sugestoes_marcar_comprado",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1798600000000,
+      "tag": "0029_quantidades_decimais",
+      "breakpoints": true
     }
   ]
 }
