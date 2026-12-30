@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { formatQty, parseQty } from "@shared/quantity";
 import { can } from "@shared/roles";
 import { useMemo, useState, type FormEvent } from "react";
 import { trpc } from "@/lib/trpc";
@@ -270,8 +271,8 @@ export default function Stock() {
       return;
     }
 
-    const quantity = parseInt(formData.quantity);
-    if (isNaN(quantity) || quantity < 1) {
+    const quantity = parseQty(formData.quantity);
+    if (isNaN(quantity) || quantity <= 0) {
       toast.error("Quantidade deve ser maior que 0");
       return;
     }
@@ -295,8 +296,8 @@ export default function Stock() {
       return;
     }
 
-    const quantity = parseInt(formData.quantity);
-    if (isNaN(quantity) || quantity < 1) {
+    const quantity = parseQty(formData.quantity);
+    if (isNaN(quantity) || quantity <= 0) {
       toast.error("Quantidade deve ser maior que 0");
       return;
     }
@@ -396,7 +397,7 @@ export default function Stock() {
                   <Label htmlFor="quantity">Quantidade *</Label>
                   <Input
                     id="quantity"
-                    type="number"
+                    type="number" step="any"
                     placeholder="0"
                     value={formData.quantity}
                     onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
@@ -682,7 +683,7 @@ export default function Stock() {
                           {movement.type === "entrada" ? "Entrada" : "Saída"}
                         </span>
                       </td>
-                      <td className="text-right py-3 px-2 font-medium">{movement.quantity}</td>
+                      <td className="text-right py-3 px-2 font-medium">{formatQty(movement.quantity)}</td>
                       <td className="py-3 px-2">{getCostCenterName(movement.costCenterId)}</td>
                       <td className="py-3 px-2">{movement.lote || "-"}</td>
                       <td className="py-3 px-2 text-xs text-muted-foreground">
@@ -751,7 +752,7 @@ export default function Stock() {
               <Label htmlFor="edit-quantity">Quantidade</Label>
               <Input
                 id="edit-quantity"
-                type="number"
+                type="number" step="any"
                 placeholder="0"
                 value={formData.quantity}
                 onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
@@ -808,7 +809,7 @@ export default function Stock() {
           <AlertDialogHeader>
             <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja excluir a movimentação de {selectedMovement?.quantity} unidades de "{getProductName(selectedMovement?.productId)}"? Esta ação não pode ser desfeita.
+              Tem certeza que deseja excluir a movimentação de {formatQty(selectedMovement?.quantity)} unidades de "{getProductName(selectedMovement?.productId)}"? Esta ação não pode ser desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex gap-4">

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatQty } from "@shared/quantity";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -53,7 +54,7 @@ export function ProductPicker({
   const selected = products.find((p) => String(p.id) === value);
   const label = (p: PickerProduct) =>
     showStock && p.currentQuantity !== undefined
-      ? `${p.description} (Estoque: ${p.currentQuantity})`
+      ? `${p.description} (Estoque: ${formatQty(p.currentQuantity)})`
       : p.description;
 
   return (

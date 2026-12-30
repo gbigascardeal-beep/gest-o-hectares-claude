@@ -1,4 +1,5 @@
 import { COOKIE_NAME, SESSION_MS } from "@shared/const";
+import { listAuditEvents, recordAuditEvent } from "./auditLog";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
@@ -133,6 +134,12 @@ function cleanSupplierFields(input: Partial<Record<keyof typeof supplierFieldsSh
 export const appRouter = router({
   system: systemRouter,
 
+  audit: router({
+    list: adminProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(1000).optional(), userId: z.number().int().optional() }).optional())
+      .query(async ({ input }) => listAuditEvents({ limit: input?.limit, userId: input?.userId })),
+  }),
+
   auth: router({
     me: publicProcedure.query(({ ctx }) => (ctx.user ? db.toPublicUser(ctx.user) : null)),
 
@@ -154,6 +161,7 @@ export const appRouter = router({
 
         failedLogins.delete(email);
         await db.touchLastSignedIn(user.id);
+        await recordAuditEvent({ userId: user.id, action: "auth.login", success: true });
         const token = await sdk.createSessionToken(user.openId, { name: user.name ?? "", expiresInMs: SESSION_MS });
         ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: SESSION_MS });
         return { success: true } as const;
@@ -418,7 +426,7 @@ export const appRouter = router({
           minStockEstoque: z.number().min(0).optional(),
           minStockUsoEspecifico: z.number().min(0).optional(),
           costCenterId: z.number(),
-          initialQuantity: z.number().int().min(0).max(10_000_000).optional(),
+          initialQuantity: z.number().min(0).max(10_000_000).optional(),
           initialPricePerUnit: z.number().min(0).optional(),
           initialLote: z.string().max(100).optional(),
         })
@@ -501,7 +509,7 @@ export const appRouter = router({
         z.object({
           productId: z.number(),
           type: z.enum(["entrada", "saida"]),
-          quantity: z.number().min(1),
+          quantity: z.number().positive(),
           costCenterId: z.number(),
           lote: z.string().optional(),
           pricePerUnit: z.number().optional(),
@@ -525,7 +533,7 @@ export const appRouter = router({
       .input(
         z.object({
           id: z.number(),
-          quantity: z.number().min(1).optional(),
+          quantity: z.number().positive().optional(),
           lote: z.string().optional(),
           pricePerUnit: z.number().optional(),
           notes: z.string().optional(),
@@ -679,7 +687,7 @@ export const appRouter = router({
           z.object({
             productId: z.number().optional(),
             productName: z.string().optional(),
-            quantity: z.number().min(1),
+            quantity: z.number().positive(),
             unitValue: z.string(),
             totalValue: z.string(),
             isSpecificUse: z.boolean().optional(),
@@ -1126,7 +1134,7 @@ export const appRouter = router({
           observations: z.string().optional(),
           items: z.array(z.object({
             description: z.string().min(1),
-            quantity: z.number().min(1),
+            quantity: z.number().positive(),
             unit: z.string().min(1),
             estimatedValue: z.number().min(0),
             desiredBrand: z.string().optional(),
@@ -1177,7 +1185,7 @@ export const appRouter = router({
             .array(
               z.object({
                 description: z.string().min(1),
-                quantity: z.number().int().min(1),
+                quantity: z.number().positive(),
                 unit: z.string().min(1),
                 estimatedValue: z.number().min(0),
                 desiredBrand: z.string().optional(),
@@ -1226,7 +1234,7 @@ export const appRouter = router({
           requestId: z.number(),
           productCode: z.string().optional(),
           description: z.string().min(1),
-          quantity: z.number().min(1),
+          quantity: z.number().positive(),
           unit: z.string().min(1),
           desiredBrand: z.string().optional(),
           suggestedSupplier: z.string().optional(),
@@ -1380,7 +1388,7 @@ export const appRouter = router({
           items: z.array(
             z.object({
               productId: z.number(),
-              quantityRequested: z.number().min(1),
+              quantityRequested: z.number().positive(),
               itemObservation: z.string().optional(),
             })
           ).min(1),

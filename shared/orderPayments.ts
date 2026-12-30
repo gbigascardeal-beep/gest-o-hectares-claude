@@ -145,4 +145,5 @@ export const PAYMENT_METHODS = [
   "Boleto Bancario - Monitores / Eventos",
   "Boleto Bancario - Segurança",
   "Boleto Bancario - Administração / Gerencia",
+  "Transferência Bancaria Gerencia",
 ];

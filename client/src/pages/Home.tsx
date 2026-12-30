@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { formatQty } from "@shared/quantity";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { trpc } from "@/lib/trpc";
@@ -185,7 +186,7 @@ export default function Home() {
                     <div className="flex-1">
                       <p className="font-medium text-sm">{product.description}</p>
                       <p className="text-xs text-muted-foreground">
-                        Estoque: {product.currentQuantity} / Mínimo: {product.minStock}
+                        Estoque: {formatQty(product.currentQuantity)} / Mínimo: {formatQty(product.minStock)}
                       </p>
                     </div>
                     <div className="text-right">
@@ -226,7 +227,7 @@ export default function Home() {
                   {(products || []).slice(0, 10).map((product) => (
                     <tr key={product.id} className="border-b hover:bg-muted/50">
                       <td className="py-2 px-2">{product.description}</td>
-                      <td className="text-right py-2 px-2">{product.currentQuantity}</td>
+                      <td className="text-right py-2 px-2">{formatQty(product.currentQuantity)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -27,6 +27,7 @@ import {
 import { ArrowLeft, Save, Loader, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { calcOrderTotals, formatBRL, itemTotal } from '@shared/orderTotals';
+import { formatQty, parseQty } from '@shared/quantity';
 import { PAYMENT_METHODS, rebalancePayments, regeneratePayments, type OrderPayment } from '@shared/orderPayments';
 
 type EditItem = {
@@ -210,9 +211,9 @@ export default function EditPurchaseOrder() {
     if (canEditItems && items) {
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        const qty = parseFloat(it.quantity);
+        const qty = parseQty(it.quantity);
         if (!it.description.trim()) return toast.error(`Produto ${i + 1}: informe a descrição`);
-        if (!Number.isInteger(qty) || qty < 1) return toast.error(`Produto ${i + 1}: a quantidade precisa ser um número inteiro maior que zero`);
+        if (!(qty > 0)) return toast.error(`Produto ${i + 1}: a quantidade precisa ser maior que zero (até 4 casas decimais, ex.: 0,905)`);
         if (!(parseFloat(it.unitValue) >= 0)) return toast.error(`Produto ${i + 1}: informe o valor unitário`);
         if (itemTotal(it) < 0) return toast.error(`Produto ${i + 1}: o desconto é maior que o valor do produto`);
       }
@@ -606,7 +607,7 @@ export default function EditPurchaseOrder() {
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                         <div>
                           <Label>Quantidade *</Label>
-                          <Input type="number" min="1" step="1" value={it.quantity} disabled={!canEditItems}
+                          <Input type="number" min="1" step="any" value={it.quantity} disabled={!canEditItems}
                             onChange={(e) => updateItem(it.key, { quantity: e.target.value })} className="mt-1" />
                         </div>
                         <div>

@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { formatQty } from "@shared/quantity";
 import { REQUEST_STATUS_LABEL } from "@shared/purchaseRequestStatus";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -693,7 +694,7 @@ export default function Reports() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      const summary = (currentStock || []).map((i) => `${i.description}: ${i.quantity} un`).join("\n");
+                      const summary = (currentStock || []).map((i) => `${i.description}: ${formatQty(i.quantity)} un`).join("\n");
                       handleSendEmail("Relatório - Estoque Atual", `Estoque Atual (${formatDateBR(new Date())})\n\n${summary}\n\nTotal: ${(currentStock || []).length} produtos`);
                     }}
                   >
@@ -821,9 +822,9 @@ export default function Reports() {
                               {item.classification === "estoque" ? "Estoque" : "Uso Específico"}
                             </span>
                           </td>
-                          <td className="py-2.5 px-3 text-right font-medium">{item.quantity}</td>
-                          <td className="py-2.5 px-3 text-right text-muted-foreground">{item.minStock}</td>
-                          <td className="py-2.5 px-3 text-right text-muted-foreground">{item.maxStock}</td>
+                          <td className="py-2.5 px-3 text-right font-medium">{formatQty(item.quantity)}</td>
+                          <td className="py-2.5 px-3 text-right text-muted-foreground">{formatQty(item.minStock)}</td>
+                          <td className="py-2.5 px-3 text-right text-muted-foreground">{formatQty(item.maxStock)}</td>
                           <td className="py-2.5 px-3 text-center">
                             {item.quantity === 0 ? (
                               <span className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-700">Zerado</span>
@@ -859,7 +860,7 @@ export default function Reports() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      const summary = (movements || []).slice(0, 50).map((m: any) => `${formatDateBR(m.createdAt)} | ${m.type === "entrada" ? "Entrada" : "Saída"} | ${m.productDescription} | Qtd: ${m.quantity}`).join("\n");
+                      const summary = (movements || []).slice(0, 50).map((m: any) => `${formatDateBR(m.createdAt)} | ${m.type === "entrada" ? "Entrada" : "Saída"} | ${m.productDescription} | Qtd: ${formatQty(m.quantity)}`).join("\n");
                       handleSendEmail(`Relatório - Movimentações (${startDate} a ${endDate})`, summary);
                     }}
                   >
@@ -990,7 +991,7 @@ export default function Reports() {
                             </span>
                           </td>
                           <td className="py-2.5 px-3">{item.productDescription}</td>
-                          <td className="text-right py-2.5 px-3 font-medium">{item.quantity}</td>
+                          <td className="text-right py-2.5 px-3 font-medium">{formatQty(item.quantity)}</td>
                           <td className="py-2.5 px-3 text-muted-foreground">{item.costCenterName}</td>
                           <td className="text-right py-2.5 px-3">{item.pricePerUnit > 0 ? formatCurrencyBR(item.pricePerUnit) : "-"}</td>
                           <td className="py-2.5 px-3 text-muted-foreground text-xs max-w-[150px] truncate">{item.notes || "-"}</td>
@@ -1370,7 +1371,7 @@ export default function Reports() {
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => {
-                    const summary = (priceHistory || []).slice(0, 50).map((p: any) => `${formatDateBR(p.createdAt)} | ${p.productDescription} | ${formatCurrencyBR(p.pricePerUnit)}/un | Qtd: ${p.quantity}`).join("\n");
+                    const summary = (priceHistory || []).slice(0, 50).map((p: any) => `${formatDateBR(p.createdAt)} | ${p.productDescription} | ${formatCurrencyBR(p.pricePerUnit)}/un | Qtd: ${formatQty(p.quantity)}`).join("\n");
                     handleSendEmail(`Relatório - Histórico de Preços (${startDate} a ${endDate})`, summary);
                   }}>
                     <Mail className="w-4 h-4 mr-1" /> Enviar
@@ -1451,7 +1452,7 @@ export default function Reports() {
                         <tr key={index} className="border-b hover:bg-muted/30">
                           <td className="py-2.5 px-3 text-xs">{formatDateBR(item.createdAt)}</td>
                           <td className="py-2.5 px-3">{item.productDescription}</td>
-                          <td className="text-right py-2.5 px-3">{item.quantity}</td>
+                          <td className="text-right py-2.5 px-3">{formatQty(item.quantity)}</td>
                           <td className="text-right py-2.5 px-3 font-medium">{formatCurrencyBR(item.pricePerUnit)}</td>
                           <td className="text-right py-2.5 px-3 font-medium">{formatCurrencyBR(item.totalValue)}</td>
                           <td className="py-2.5 px-3 text-muted-foreground">{item.lote || "-"}</td>
@@ -1478,7 +1479,7 @@ export default function Reports() {
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => {
-                    const summary = (productsWithoutMov || []).map((p: any) => `${p.description} (${p.classification}) - Qtd: ${p.currentQuantity}`).join("\n");
+                    const summary = (productsWithoutMov || []).map((p: any) => `${p.description} (${p.classification}) - Qtd: ${formatQty(p.currentQuantity)}`).join("\n");
                     handleSendEmail(`Relatório - Produtos Sem Movimentação (${startDate} a ${endDate})`, `${(productsWithoutMov || []).length} produtos sem movimentação:\n\n${summary}`);
                   }}>
                     <Mail className="w-4 h-4 mr-1" /> Enviar
@@ -1551,7 +1552,7 @@ export default function Reports() {
                               {item.classification === "estoque" ? "Estoque" : "Uso Específico"}
                             </span>
                           </td>
-                          <td className="text-right py-2.5 px-3 font-medium">{item.currentQuantity}</td>
+                          <td className="text-right py-2.5 px-3 font-medium">{formatQty(item.currentQuantity)}</td>
                           <td className="py-2.5 px-3 text-muted-foreground">{item.localAlocacao || "-"}</td>
                         </tr>
                       ))}
@@ -1694,7 +1695,7 @@ export default function Reports() {
                 </div>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => {
-                    const summary = (suggestedPurchases || []).map((p: any) => `${p.description}: Atual ${p.currentQuantity}, Mín ${p.minStock}, Sugerir ${p.suggestedQuantity} — ${purchaseText(p)}`).join("\n");
+                    const summary = (suggestedPurchases || []).map((p: any) => `${p.description}: Atual ${formatQty(p.currentQuantity)}, Mín ${formatQty(p.minStock)}, Sugerir ${p.suggestedQuantity} — ${purchaseText(p)}`).join("\n");
                     handleSendEmail("Relatório - Sugestões de Compra", `${(suggestedPurchases || []).length} produtos precisam de reposição:\n\n${summary}`);
                   }}>
                     <Mail className="w-4 h-4 mr-1" /> Enviar
@@ -1833,9 +1834,9 @@ export default function Reports() {
                               {item.classification === "estoque" ? "Estoque" : "Uso Específico"}
                             </span>
                           </td>
-                          <td className="text-right py-2.5 px-3 font-medium">{item.currentQuantity}</td>
-                          <td className="text-right py-2.5 px-3 text-muted-foreground">{item.minStock}</td>
-                          <td className="text-right py-2.5 px-3 text-muted-foreground">{item.maxStock}</td>
+                          <td className="text-right py-2.5 px-3 font-medium">{formatQty(item.currentQuantity)}</td>
+                          <td className="text-right py-2.5 px-3 text-muted-foreground">{formatQty(item.minStock)}</td>
+                          <td className="text-right py-2.5 px-3 text-muted-foreground">{formatQty(item.maxStock)}</td>
                           <td className="text-right py-2.5 px-3 font-bold text-orange-600">{item.suggestedQuantity}</td>
                           <td className="py-2.5 px-3 min-w-[220px]">
                             {item.purchase?.kind === "order" ? (
@@ -1845,7 +1846,7 @@ export default function Reports() {
                                 </span>
                                 {item.purchase.orders.map((o: any) => (
                                   <a key={o.id} href={`/purchase-orders/edit/${o.id}`} className="block text-xs text-blue-700 underline">
-                                    {o.orderNumber} · {o.quantity} un{o.supplier ? ` · ${o.supplier}` : ""}
+                                    {o.orderNumber} · {formatQty(o.quantity)} un{o.supplier ? ` · ${o.supplier}` : ""}
                                     {o.expectedDeliveryDate ? ` · prev. ${fmtDay(o.expectedDeliveryDate)}` : ""}
                                   </a>
                                 ))}

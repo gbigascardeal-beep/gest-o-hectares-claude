@@ -12,6 +12,22 @@ import {
 } from "drizzle-orm/mysql-core";
 
 /**
+ * Quantidade com até 4 casas decimais (ex.: 0,9050 kg).
+ * No banco é DECIMAL(14,4); no código chega como número normal (não como texto).
+ */
+const qty = customType<{ data: number; driverData: string | number }>({
+  dataType() {
+    return "decimal(14,4)";
+  },
+  fromDriver(value) {
+    return Number(value);
+  },
+  toDriver(value) {
+    return Number(value).toFixed(4);
+  },
+});
+
+/**
  * Core user table backing auth flow.
  * Extended with role-based access control for Admin and Supervisor.
  */
@@ -56,9 +72,9 @@ export const products = mysqlTable("products", {
   description: varchar("description", { length: 500 }).notNull(),
   localAlocacao: varchar("local_alocacao", { length: 255 }),
   classification: mysqlEnum("classification", ["estoque", "uso_especifico"]).default("estoque").notNull(),
-  currentQuantity: int("current_quantity").default(0).notNull(),
-  minStock: int("min_stock").default(0).notNull(),
-  maxStock: int("max_stock").default(0).notNull(),
+  currentQuantity: qty("current_quantity").default(0).notNull(),
+  minStock: qty("min_stock").default(0).notNull(),
+  maxStock: qty("max_stock").default(0).notNull(),
   minStockEstoque: int("min_stock_estoque").default(5).notNull(),
   minStockUsoEspecifico: int("min_stock_uso_especifico").default(2).notNull(),
   costCenterId: int("cost_center_id").notNull(),
@@ -76,7 +92,7 @@ export const stockMovements = mysqlTable("stock_movements", {
   id: int("id").autoincrement().primaryKey(),
   productId: int("product_id").notNull(),
   type: mysqlEnum("type", ["entrada", "saida"]).notNull(),
-  quantity: int("quantity").notNull(),
+  quantity: qty("quantity").notNull(),
   costCenterId: int("cost_center_id").notNull(),
   userId: int("user_id").notNull(),
   lote: varchar("lote", { length: 100 }),
@@ -161,7 +177,7 @@ export const purchaseOrderItems = mysqlTable("purchase_order_items", {
   purchaseOrderId: int("purchase_order_id").notNull(),
   productId: int("product_id"),
   productName: varchar("product_name", { length: 500 }),
-  quantity: int("quantity").notNull(),
+  quantity: qty("quantity").notNull(),
   unitValue: decimal("unit_value", { precision: 12, scale: 2 }).notNull(),
   totalValue: decimal("total_value", { precision: 12, scale: 2 }).notNull(),
   isSpecificUse: boolean("is_specific_use").default(false).notNull(),
@@ -245,7 +261,7 @@ export const purchaseRequestItems = mysqlTable("purchase_request_items", {
   requestId: int("request_id").notNull(),
   productCode: varchar("product_code", { length: 100 }).notNull(),
   description: text("description").notNull(),
-  quantity: int("quantity").notNull(),
+  quantity: qty("quantity").notNull(),
   unit: varchar("unit", { length: 20 }).notNull(),
   desiredBrand: varchar("desired_brand", { length: 100 }),
   suggestedSupplier: varchar("suggested_supplier", { length: 100 }),
@@ -337,8 +353,8 @@ export const exitRequestItems = mysqlTable("exit_request_items", {
   id: int("id").autoincrement().primaryKey(),
   requestId: int("request_id").notNull(),
   productId: int("product_id").notNull(),
-  quantityRequested: int("quantity_requested").notNull(),
-  quantityDelivered: int("quantity_delivered").default(0).notNull(),
+  quantityRequested: qty("quantity_requested").notNull(),
+  quantityDelivered: qty("quantity_delivered").default(0).notNull(),
   itemObservation: text("item_observation"),
   status: mysqlEnum("exit_item_status", [
     "pendente",

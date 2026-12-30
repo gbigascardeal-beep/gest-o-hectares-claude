@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Plus, Trash2, FileText, Package, Truck, Percent, CreditCard, ChevronRight, Check, ChevronsUpDown, ArrowLeft, Search, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { PAYMENT_METHODS } from "@shared/orderPayments";
+import { formatQty, parseQty } from "@shared/quantity";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { formatCnpj, onlyDigits } from "@shared/cnpj";
@@ -291,11 +292,11 @@ export default function NewPurchaseOrder() {
   const handleSubmit = async () => {
     for (let i = 0; i < orderItems.length; i++) {
       const it = orderItems[i];
-      const qty = parseFloat(it.quantity);
+      const qty = parseQty(it.quantity);
       const unit = parseFloat(it.unitValue);
       const disc = parseFloat(it.discount || "0") || 0;
       const name = it.productName || `Produto ${i + 1}`;
-      if (!Number.isInteger(qty) || qty < 1) return toast.error(`${name}: a quantidade precisa ser um número inteiro maior que zero`);
+      if (!(qty > 0)) return toast.error(`${name}: a quantidade precisa ser maior que zero (até 4 casas decimais, ex.: 0,905)`);
       if (!(unit >= 0)) return toast.error(`${name}: informe o valor unitário`);
       if (disc < 0 || qty * unit - disc < 0) return toast.error(`${name}: o desconto é maior que o valor do item`);
     }
@@ -337,7 +338,7 @@ export default function NewPurchaseOrder() {
           return {
             productId: item.productId ? parseInt(item.productId) : undefined,
             productName: item.productName || undefined,
-            quantity: Math.floor(quantity),
+            quantity: parseQty(quantity),
             unitValue: unitValue.toString(),
             totalValue: totalValue.toString(),
             isSpecificUse: item.isSpecificUse,
@@ -631,7 +632,7 @@ export default function NewPurchaseOrder() {
                           >
                             <Package className="w-4 h-4 text-blue-500 shrink-0" />
                             <span>{product.description}</span>
-                            <span className="ml-auto text-xs text-gray-400">Estoque: {product.currentQuantity}</span>
+                            <span className="ml-auto text-xs text-gray-400">Estoque: {formatQty(product.currentQuantity)}</span>
                           </button>
                         ))}
                       </div>
@@ -669,7 +670,7 @@ export default function NewPurchaseOrder() {
                   <div className="space-y-2">
                     <Label className="text-sm font-semibold text-gray-700">Quantidade *</Label>
                     <Input
-                      type="number"
+                      type="number" step="any"
                       placeholder="0"
                       value={currentItem.quantity}
                       onChange={(e) => setCurrentItem({ ...currentItem, quantity: e.target.value })}
@@ -751,7 +752,7 @@ export default function NewPurchaseOrder() {
                             <Input
                               type="number"
                               min="1"
-                              step="1"
+                              step="any"
                               value={item.quantity}
                               onChange={(e) => updateOrderItem(index, { quantity: e.target.value })}
                               className="h-10"
@@ -864,6 +865,8 @@ export default function NewPurchaseOrder() {
                   <Label className="text-sm font-semibold text-gray-700">Desconto (R$)</Label>
                   <Input
                     type="number"
+                    step="0.01"
+                    min="0"
                     placeholder="0.00"
                     value={totalData.discountValue}
                     onChange={(e) => setTotalData({ ...totalData, discountValue: e.target.value })}
@@ -875,6 +878,8 @@ export default function NewPurchaseOrder() {
                   <Label className="text-sm font-semibold text-gray-700">Desconto (%)</Label>
                   <Input
                     type="number"
+                    step="0.01"
+                    min="0"
                     placeholder="0"
                     value={totalData.discountPercent}
                     onChange={(e) => setTotalData({ ...totalData, discountPercent: e.target.value })}

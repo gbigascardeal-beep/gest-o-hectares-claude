@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatQty, parseQty } from "@shared/quantity";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { can } from "@shared/roles";
 import { trpc } from "@/lib/trpc";
@@ -133,13 +134,13 @@ export default function Products() {
     createProductMutation.mutate({
       description: formData.description,
       classification: formData.classification,
-      minStock: parseInt(formData.minStock),
-      maxStock: parseInt(formData.maxStock),
+      minStock: parseQty(formData.minStock),
+      maxStock: parseQty(formData.maxStock),
       minStockEstoque: formData.minStockEstoque ? parseInt(formData.minStockEstoque) : undefined,
       minStockUsoEspecifico: formData.minStockUsoEspecifico ? parseInt(formData.minStockUsoEspecifico) : undefined,
       costCenterId: parseInt(formData.costCenterId),
       localAlocacao: formData.localAlocacao || undefined,
-      initialQuantity: canGiveEntry && initialStock.quantity ? parseInt(initialStock.quantity) : undefined,
+      initialQuantity: canGiveEntry && initialStock.quantity ? parseQty(initialStock.quantity) : undefined,
       initialPricePerUnit: canGiveEntry && initialStock.price ? parseFloat(initialStock.price) : undefined,
       initialLote: canGiveEntry && initialStock.lote ? initialStock.lote : undefined,
     });
@@ -154,8 +155,8 @@ export default function Products() {
       id: selectedProduct.id,
       description: formData.description || undefined,
       classification: formData.classification,
-      minStock: formData.minStock ? parseInt(formData.minStock) : undefined,
-      maxStock: formData.maxStock ? parseInt(formData.maxStock) : undefined,
+      minStock: formData.minStock ? parseQty(formData.minStock) : undefined,
+      maxStock: formData.maxStock ? parseQty(formData.maxStock) : undefined,
       minStockEstoque: formData.minStockEstoque ? parseInt(formData.minStockEstoque) : undefined,
       minStockUsoEspecifico: formData.minStockUsoEspecifico ? parseInt(formData.minStockUsoEspecifico) : undefined,
       costCenterId: formData.costCenterId ? parseInt(formData.costCenterId) : undefined,
@@ -280,7 +281,7 @@ export default function Products() {
                   <Label htmlFor="minStock">Estoque Mínimo *</Label>
                   <Input
                     id="minStock"
-                    type="number"
+                    type="number" step="any"
                     placeholder="0"
                     value={formData.minStock}
                     onChange={(e) =>
@@ -292,7 +293,7 @@ export default function Products() {
                   <Label htmlFor="maxStock">Estoque Máximo *</Label>
                   <Input
                     id="maxStock"
-                    type="number"
+                    type="number" step="any"
                     placeholder="0"
                     value={formData.maxStock}
                     onChange={(e) =>
@@ -337,7 +338,7 @@ export default function Products() {
                       id="initialQuantity"
                       type="number"
                       min="0"
-                      step="1"
+                      step="any"
                       placeholder="0"
                       value={initialStock.quantity}
                       onChange={(e) => setInitialStock({ ...initialStock, quantity: e.target.value })}
@@ -472,11 +473,11 @@ export default function Products() {
                           {costCenters.find(cc => cc.id === product.costCenterId)?.name || "-"}
                         </td>
                         <td className="text-right py-3 px-2 font-medium">
-                          {product.currentQuantity}
+                          {formatQty(product.currentQuantity)}
                         </td>
                         <td className="text-center py-3 px-2 text-sm">
                           <div className="flex flex-col items-center">
-                            <span>{product.minStock} / {product.maxStock}</span>
+                            <span>{formatQty(product.minStock)} / {formatQty(product.maxStock)}</span>
                             {isBelowAlert && (
                               <span className="text-xs text-orange-600 font-semibold mt-1">
                                 ⚠️ Alerta: {minLimit}
@@ -584,7 +585,7 @@ export default function Products() {
                 <Label htmlFor="edit-minStock">Estoque Mínimo</Label>
                 <Input
                   id="edit-minStock"
-                  type="number"
+                  type="number" step="any"
                   placeholder="0"
                   value={formData.minStock}
                   onChange={(e) =>
@@ -596,7 +597,7 @@ export default function Products() {
                 <Label htmlFor="edit-maxStock">Estoque Máximo</Label>
                 <Input
                   id="edit-maxStock"
-                  type="number"
+                  type="number" step="any"
                   placeholder="0"
                   value={formData.maxStock}
                   onChange={(e) =>

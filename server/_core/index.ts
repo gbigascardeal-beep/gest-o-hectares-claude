@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { recordAuditEvent } from "../auditLog";
+import { streamSystemBackup } from "../systemBackup";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -41,6 +43,29 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   // Arquivos guardados no banco (anexos): só para quem está logado
+  // Backup completo do sistema (somente administrador)
+  app.get("/api/backup", async (req, res) => {
+    let user;
+    try {
+      user = await sdk.authenticateRequest(req);
+    } catch {
+      res.status(401).send("Faça login para baixar o backup.");
+      return;
+    }
+    if (user.role !== "admin") {
+      res.status(403).send("Apenas o administrador pode baixar o backup completo.");
+      return;
+    }
+    try {
+      await recordAuditEvent({ userId: user.id, action: "system.backupDownload", success: true });
+      await streamSystemBackup(res, { id: user.id, name: user.name ?? null });
+    } catch (error) {
+      console.error("[Backup] Falha ao gerar backup:", error);
+      if (!res.headersSent) res.status(500).send("Não foi possível gerar o backup.");
+      else res.end();
+    }
+  });
+
   app.get("/api/files/:id", async (req, res) => {
     try {
       await sdk.authenticateRequest(req);
