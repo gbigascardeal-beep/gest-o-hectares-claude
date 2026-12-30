@@ -2,10 +2,15 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { trpc } from "@/lib/trpc";
-import { Package, AlertTriangle, TrendingUp, DollarSign } from "lucide-react";
+import { Package, AlertTriangle, TrendingUp, DollarSign, ArrowDownToLine, ArrowUpFromLine, Sparkles } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 
-const COLORS = ["#3b82f6", "#ef4444", "#10b981", "#f59e0b"];
+const COLORS = ["#3f8f70", "#c76b4b", "#4d9db1", "#d5a94b"];
+
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+};
 
 export default function Home() {
   const { user } = useAuth();
@@ -42,21 +47,26 @@ export default function Home() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-        <p className="text-muted-foreground mt-2">
-          Bem-vindo, {user?.name}! Aqui está um resumo do seu estoque.
-        </p>
-      </div>
+    <div className="space-y-6 pb-8">
+      {/* Abertura institucional */}
+      <section className="hectares-surface relative overflow-hidden rounded-2xl border border-primary/15 px-6 py-6 shadow-[0_18px_40px_-28px_rgba(23,52,42,0.8)] sm:px-8 sm:py-7">
+        <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full border border-primary/10" />
+        <div className="pointer-events-none absolute -right-8 -top-12 h-40 w-40 rounded-full border border-primary/10" />
+        <div className="relative max-w-2xl">
+          <p className="hectares-kicker flex items-center gap-2"><Sparkles className="h-3.5 w-3.5" /> Central de operações</p>
+          <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Uma visão clara para cuidar de cada detalhe.</h1>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">
+            {greeting()}, {user?.name?.split(" ")[0] || "usuário"}. Acompanhe o estoque, as compras e o patrimônio do Hectares em um só lugar.
+          </p>
+        </div>
+      </section>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <Card>
+        <Card className="hectares-card relative overflow-hidden border-l-4 border-l-primary">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total em Estoque</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
+            <Package className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary?.totalQuantity || 0}</div>
@@ -64,10 +74,10 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hectares-card relative overflow-hidden border-l-4 border-l-chart-2">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Valor Total</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
+            <DollarSign className="h-4 w-4 text-chart-2" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
@@ -77,7 +87,7 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hectares-card relative overflow-hidden border-l-4 border-l-destructive">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Abaixo do Mínimo</CardTitle>
             <AlertTriangle className="h-4 w-4 text-destructive" />
@@ -90,10 +100,10 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hectares-card relative overflow-hidden border-l-4 border-l-chart-3">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total de Produtos</CardTitle>
-            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+            <TrendingUp className="h-4 w-4 text-chart-3" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary?.totalProducts || 0}</div>
@@ -101,7 +111,7 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hectares-card relative overflow-hidden border-l-4 border-l-chart-4">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Alertas Ativados</CardTitle>
             <AlertTriangle className="h-4 w-4 text-orange-600" />
@@ -121,9 +131,9 @@ export default function Home() {
 
       {/* Alerts */}
       {(suggestedPurchases || []).length > 0 && (
-        <Alert className="border-yellow-200 bg-yellow-50">
-          <AlertTriangle className="h-4 w-4 text-yellow-600" />
-          <AlertDescription className="text-yellow-800">
+        <Alert className="border-chart-3/30 bg-chart-3/10">
+          <AlertTriangle className="h-4 w-4 text-chart-3" />
+          <AlertDescription className="text-foreground/80">
             <strong>{(suggestedPurchases || []).length} produto(s)</strong> abaixo do estoque mínimo.
             Verifique as sugestões de compra no módulo de relatórios.
           </AlertDescription>
@@ -133,9 +143,9 @@ export default function Home() {
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Entradas e Saídas */}
-        <Card>
+        <Card className="hectares-card">
           <CardHeader>
-            <CardTitle>Movimentações Recentes</CardTitle>
+            <CardTitle className="flex items-center gap-2"><ArrowDownToLine className="h-4 w-4 text-primary" /> Movimentações Recentes</CardTitle>
             <CardDescription>Últimas 7 movimentações de estoque</CardDescription>
           </CardHeader>
           <CardContent>
@@ -162,16 +172,16 @@ export default function Home() {
         </Card>
 
         {/* Produtos Abaixo do Mínimo */}
-        <Card>
+        <Card className="hectares-card">
           <CardHeader>
-            <CardTitle>Produtos com Alerta</CardTitle>
+            <CardTitle className="flex items-center gap-2"><ArrowUpFromLine className="h-4 w-4 text-chart-4" /> Produtos com Alerta</CardTitle>
             <CardDescription>Itens que precisam de reposição</CardDescription>
           </CardHeader>
           <CardContent>
             {(suggestedPurchases || []).length > 0 ? (
               <div className="space-y-4">
                 {(suggestedPurchases || []).slice(0, 5).map((product) => (
-                  <div key={product.id} className="flex items-center justify-between border-b pb-2">
+                  <div key={product.id} className="flex items-center justify-between border-b border-border/70 pb-2">
                     <div className="flex-1">
                       <p className="font-medium text-sm">{product.description}</p>
                       <p className="text-xs text-muted-foreground">
@@ -197,7 +207,7 @@ export default function Home() {
       </div>
 
       {/* Resumo de Produtos */}
-      <Card>
+      <Card className="hectares-card">
         <CardHeader>
           <CardTitle>Resumo de Produtos</CardTitle>
           <CardDescription>Distribuição de produtos por centro de custo</CardDescription>

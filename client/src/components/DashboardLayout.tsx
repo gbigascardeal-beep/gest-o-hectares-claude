@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, Users, Package, Layers, ShoppingCart, FileText, Settings, Clipboard, ArrowUpFromLine, Building2, ChevronDown, ChevronRight, Menu, Wrench, KeyRound, Store } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, Users, Package, Layers, ShoppingCart, FileText, Settings, Clipboard, ArrowUpFromLine, Building2, ChevronDown, ChevronRight, Menu, Wrench, KeyRound, Store, ShieldCheck } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -205,30 +205,31 @@ function DashboardLayoutContent({
           className="border-r-0"
           disableTransition={isResizing}
         >
-          <SidebarHeader className="py-5 justify-center border-b border-sidebar-border/50">
+          <SidebarHeader className="py-5 justify-center border-b border-sidebar-border/60 bg-gradient-to-b from-sidebar to-sidebar/95">
             <div className="flex flex-col items-center gap-2 px-3 transition-all w-full">
               {!isCollapsed ? (
                 <>
-                  <img 
-                    src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663282117022/GPIpqmZteRVSuazq.png" 
-                    alt="Hectares Logo" 
-                    className="h-11 w-11 shrink-0 drop-shadow-md"
+                  <img
+                    src="/hectares-symbol.png"
+                    alt="Hectares Logo"
+                    className="h-14 w-14 shrink-0 object-contain drop-shadow-md"
                   />
-                  <span className="font-bold tracking-wide text-center text-sm text-sidebar-foreground/90 uppercase">
+                  <span className="font-bold tracking-[0.16em] text-center text-sm text-sidebar-foreground/90 uppercase">
                     Gestão Hectares
                   </span>
+                  <span className="text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-sidebar-foreground/55">Central de operações</span>
                 </>
               ) : (
-                <img 
-                  src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663282117022/GPIpqmZteRVSuazq.png" 
-                  alt="Hectares Logo" 
-                  className="h-8 w-8 shrink-0 drop-shadow-md"
+                <img
+                  src="/hectares-symbol.png"
+                  alt="Hectares Logo"
+                  className="h-9 w-9 shrink-0 object-contain drop-shadow-md"
                 />
               )}
             </div>
           </SidebarHeader>
 
-          <SidebarContent className="gap-0 mt-2">
+          <SidebarContent className="gap-0 mt-3">
             <SidebarMenu className="px-3 py-1 space-y-0.5">
               {menuItems
                 .filter(item => hasRole(user?.role, item.requiredRole))
@@ -249,7 +250,7 @@ function DashboardLayoutContent({
                             }
                           }}
                           tooltip={item.label}
-                          className={`h-10 transition-all font-normal rounded-lg ${isActive ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium" : "text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"}`}
+                          className={`h-10 transition-all font-normal rounded-lg ${isActive ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-[inset_3px_0_0_theme(colors.primary)]" : "text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"}`}
                         >
                           <item.icon
                             className={`h-4 w-4 ${isActive ? "text-sidebar-accent-foreground" : "text-sidebar-foreground/60"}`}
@@ -288,10 +289,10 @@ function DashboardLayoutContent({
             </SidebarMenu>
           </SidebarContent>
 
-          <SidebarFooter className="p-3 border-t border-sidebar-border/50">
+          <SidebarFooter className="p-3 border-t border-sidebar-border/60">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-sidebar-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <button className="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-sidebar-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <Avatar className="h-9 w-9 border border-sidebar-border shrink-0">
                     <AvatarFallback className="text-xs font-medium bg-sidebar-accent text-sidebar-accent-foreground">
                       {user?.name?.charAt(0).toUpperCase()}
@@ -313,7 +314,7 @@ function DashboardLayoutContent({
                   className="cursor-pointer text-destructive focus:text-destructive"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
-                  <span>Sign out</span>
+                  <span>Sair do sistema</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -321,15 +322,22 @@ function DashboardLayoutContent({
       </Sidebar>
 
       <SidebarInset className="flex flex-col flex-1 overflow-hidden">
-        <div className="flex items-center justify-between h-14 border-b border-border/60 px-4 sm:px-6 gap-4 flex-shrink-0 bg-white">
+        <div className="flex items-center justify-between h-[4.5rem] border-b border-border/70 px-4 sm:px-6 gap-4 flex-shrink-0 bg-card/90 backdrop-blur-sm">
           <button
             onClick={toggleSidebar}
-            className="h-9 w-9 flex items-center justify-center hover:bg-muted rounded-lg transition-colors focus:outline-none"
-            aria-label="Toggle menu"
+            className="h-9 w-9 flex items-center justify-center hover:bg-accent rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Abrir ou recolher menu"
           >
-            <Menu className="h-5 w-5 text-muted-foreground" />
+            <PanelLeft className="h-5 w-5 text-muted-foreground" />
           </button>
-          <div className="flex-1" />
+          <div className="flex-1 min-w-0">
+            <p className="hectares-kicker hidden sm:block">Ambiente Hectares</p>
+            <p className="text-sm font-semibold text-foreground/80 truncate">Operação, patrimônio e suprimentos em um só lugar</p>
+          </div>
+          <div className="hidden md:flex items-center gap-2 rounded-full border border-border/70 bg-muted/60 px-3 py-1.5 text-xs font-semibold text-muted-foreground">
+            <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+            <span>Ambiente seguro</span>
+          </div>
         </div>
         <div className="flex-1 overflow-auto">
           <div className="w-full h-full overflow-x-hidden flex justify-center">
